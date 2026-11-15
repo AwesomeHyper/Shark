@@ -258,6 +258,7 @@ private enum class AboutPage { HOME, LICENSES }
 
 class MainActivity : ComponentActivity() {
     private val logs = mutableStateListOf<String>()
+    private val diagLines = mutableListOf<String>()
     private val timeFmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
     private var busy by mutableStateOf(false)
     private var authorized by mutableStateOf(false)
@@ -1805,26 +1806,124 @@ class MainActivity : ComponentActivity() {
             return
         }
         val listState = rememberLazyListState()
+        var expanded by remember { mutableStateOf(-1) }
         LaunchedEffect(state.size) {
-            listState.scrollToItem(state.lastIndex)
+            if (expanded < 0) listState.scrollToItem(state.lastIndex)
         }
-        val logStyle = rememberCouiTextStyle(CouiTextKind.Description).copy(
-            fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
-            color = scheme.onSurface
-        )
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = inner.calculateTopPadding() + 8.dp,
-                bottom = inner.calculateBottomPadding() + 12.dp,
+                top = inner.calculateTopPadding() + 12.dp,
+                bottom = inner.calculateBottomPadding() + 16.dp,
                 start = 16.dp,
                 end = 16.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(state) { line -> BasicText(text = line, style = logStyle) }
+            itemsIndexed(state) { index, line ->
+                val entry = remember(line) { SharkLogEntry.parse(line) }
+                LogEntryCard(
+                    entry = entry,
+                    expanded = expanded == index,
+                    onToggle = { expanded = if (expanded == index) -1 else index }
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun LogEntryCard(entry: SharkLogEntry, expanded: Boolean, onToggle: () -> Unit) {
+        val scheme = CouiTheme.colorScheme
+        val colors = CouiPageDefaults.themeColors()
+        val dark = CouiTheme.isDark
+        val mono = rememberCouiTextStyle(CouiTextKind.Description).copy(
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp
+        )
+        val (chipBg, chipFg) = when (entry.status) {
+            SharkLogStatus.SUCCESS ->
+                (if (dark) Color(0xFF1A3825) else Color(0xFFDFFAE4)) to Color(0xFF36D167)
+            SharkLogStatus.FAIL ->
+                (if (dark) Color(0xFF3A1A1A) else Color(0xFFFDE2E2)) to Color(0xFFD32F2F)
+            SharkLogStatus.WARN ->
+                (if (dark) Color(0xFF3A2E1A) else Color(0xFFFFF1D6)) to Color(0xFFB26A00)
+            SharkLogStatus.INFO ->
+                scheme.onSurface.copy(alpha = 0.08f) to scheme.onSurfaceVariant
+        }
+        val expandable = entry.detail.isNotBlank()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CouiPageDefaults.shape)
+                .background(colors.card)
+                .clickable(enabled = expandable, onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    text = entry.title,
+                    style = mono.copy(
+                        color = colors.title,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                CouiStatusTag(
+                    label = entry.statusText,
+                    backgroundColor = chipBg,
+                    contentColor = chipFg
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = entry.time,
+                    kind = CouiTextKind.Category,
+                    color = colors.summary
+                )
+                entry.process?.let {
+                    Text(text = "comm $it", kind = CouiTextKind.Category, color = colors.summary)
+                }
+                entry.uid?.let {
+                    Text(text = "uid $it", kind = CouiTextKind.Category, color = colors.summary)
+                }
+                entry.pid?.let {
+                    Text(text = "pid $it", kind = CouiTextKind.Category, color = colors.summary)
+                }
+                Spacer(Modifier.weight(1f))
+                if (expandable) {
+                    AppIcon(
+                        CouiIcons.Next,
+                        null,
+                        Modifier
+                            .size(14.dp)
+                            .graphicsLayer { rotationZ = if (expanded) 270f else 90f },
+                        tint = colors.summary
+                    )
+                }
+            }
+            if (expanded && expandable) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(scheme.onSurface.copy(alpha = 0.05f))
+                        .padding(10.dp)
+                ) {
+                    BasicText(
+                        text = entry.detail,
+                        style = mono.copy(color = colors.summary)
+                    )
+                }
+            }
         }
     }
 
@@ -2410,10 +2509,34 @@ class MainActivity : ComponentActivity() {
     }
     private fun addLog(line: String) {
         Log.i("PYB110", line)
-        val stamped = "${timeFmt.format(java.util.Date())}  $line"
-        HistoryStore.append(stamped)
+        val stamp = timeFmt.format(java.util.Date())
+        HistoryStore.append("$stamp  $line")
+        if (line.startsWith("DG|")) {
+            runOnUiThread {
+                diagLines.add("$stamp  ${line.removePrefix("DG|")}")
+                if (diagLines.size > 2000) diagLines.subList(0, diagLines.size - 2000).clear()
+            }
+            return
+        }
+        var failed = false
+        val shown = if (line.startsWith("EV|")) {
+            val kv = line.removePrefix("EV|").split('|').mapNotNull {
+                val i = it.indexOf('='); if (i > 0) it.substring(0, i) to it.substring(i + 1) else null
+            }.toMap()
+            failed = kv["status"] == "fail" || kv["step"] == "dump"
+            val tag = when (kv["status"]) { "ok" -> "[+]"; "fail", "warn" -> "[-]"; else -> "[*]" }
+            buildString {
+                append(tag).append(' ').append(kv["phase"]).append('/').append(kv["step"])
+                kv["ms"]?.let { append(" ").append(it).append("ms") }
+                kv["detail"]?.takeIf { it.isNotBlank() }?.let { append(" ").append(it) }
+            }
+        } else line
         runOnUiThread {
-            logs.add(stamped)
+            logs.add("$stamp  $shown")
+            if (failed && diagLines.isNotEmpty()) {
+                logs.addAll(diagLines)
+                diagLines.clear()
+            }
             if (logs.size > 4000) logs.removeRange(0, logs.size - 4000)
         }
     }
