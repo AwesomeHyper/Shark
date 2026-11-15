@@ -25,6 +25,7 @@ object JailbreakCore {
         "6.18.21-android17-5-g284297031c53-abogki555938958-4k" to "CVE61821",
         "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k" to "CVE61821",
         "6.18.21-android17-5-g1d099fcb35e0-abogki540753930-4k" to "CVE61821",
+        "6.18.21-android17-5-g805aa6adea19-abogki576585092-4k" to "CVE61821",
         "6.12.69-android16-6-g242e1a07f878-ab15865446-4k" to "CVE61269",
         "6.12.69-android16-6-g5fd39602326e-ab16372235-4k" to "CVE61269",
         "6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k" to "CVE61269",
@@ -64,7 +65,8 @@ object JailbreakCore {
     fun isPlantCore61821(release: String): Boolean =
         release == "6.18.21-android17-5-g284297031c53-abogki555938958-4k" ||
             release == "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k" ||
-            release == "6.18.21-android17-5-g1d099fcb35e0-abogki540753930-4k"
+            release == "6.18.21-android17-5-g1d099fcb35e0-abogki540753930-4k" ||
+            release == "6.18.21-android17-5-g805aa6adea19-abogki576585092-4k"
 
     fun runnerLib(nativeDir: String, kind: String, release: String): String? = when (kind) {
         "CVE61821" -> if (isPlantCore61821(release)) {
