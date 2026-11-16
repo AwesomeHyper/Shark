@@ -38,12 +38,25 @@ android {
         ndk {
             abiFilters.add("arm64-v8a")
         }
+        externalNativeBuild {
+            cmake {
+                arguments += "-DANDROID_STL=none"
+            }
+        }
         buildConfigField("boolean", "VIVO_IQOO_SUPPORT", vivoIqoo.toString())
         buildConfigField("boolean", "VIVO_61821_SUPPORT", vivo61821.toString())
     }
     buildFeatures {
         compose = true
         buildConfig = true
+        prefab = true
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1+"
+        }
     }
     signingConfigs {
         create("release") {
@@ -120,5 +133,10 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:aidl:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
-    implementation("com.github.roro2239:Stellar-API:1.0.3")
+    implementation("org.lsposed.libcxx:libcxx:27.0.12077973")
+    implementation("io.github.vvb2060.ndk:boringssl:20250114")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.80")
+    compileOnly("dev.rikka.hidden:stub:4.4.0")
+    implementation("dev.rikka.hidden:compat:4.4.0")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 }
