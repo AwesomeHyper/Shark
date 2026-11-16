@@ -92,4 +92,28 @@ profile-switch module described in entry 9.
           KSU-Universal project README. The manager APKs' own ksud binaries
           remain external (see "Supported managers" above).
 
+
+10. Stellar (ported activation subsystem)
+    Source: https://github.com/roro2239/Stellar
+    License: MPL-2.0 (full text: app/src/main/assets/licenses/MPL-2.0.txt)
+    Used: the wireless-ADB pairing/activation stack and the privileged starter
+          are ported from Stellar with modifications:
+          - app/src/main/java/roro/stellar/manager/adb/ (AdbClient,
+            AdbPairingClient, AdbMdns, AdbKey, AdbPairingService, protocol)
+          - app/src/main/cpp/ (starter.cpp, selinux.cpp, cgroup.cpp,
+            adb_pairing.cpp: daemonizing starter and AES-GCM pairing)
+          - app/src/main/java/roro/stellar/manager/ (R, Starter,
+            StellarSettings shims)
+          Constants were changed to this project's package, server class and
+          process names; the post-pairing hand-off starts this project's own
+          server. Modified files remain under MPL-2.0.
+
+11. Shizuku (protocol and binder delivery)
+    Source: https://github.com/RikkaApps/Shizuku
+    License: Apache-2.0
+    Used: dev.rikka.shizuku:api/aidl/provider (13.1.5) provide the
+          IShizukuService/IRemoteProcess AIDL and the client ContentProvider
+          used to receive the embedded server's binder. The server side is
+          this project's own minimal implementation.
+
 The application icon is drawn by this project.

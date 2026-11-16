@@ -1,7 +1,6 @@
 package com.shark.kty
 
 import android.Manifest
-import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -137,7 +136,6 @@ import kotlinx.coroutines.withContext
 import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.entity.Library
 import rikka.shizuku.Shizuku
-import roro.stellar.Stellar
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
@@ -230,6 +228,20 @@ private val localLicenses = listOf(
         "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html"
     ),
     LocalLicense(
+        "Stellar（部分代码）",
+        "无线 ADB 配对/激活与原生 starter 的移植来源",
+        "MPL-2.0",
+        "licenses/MPL-2.0.txt",
+        "https://github.com/roro2239/Stellar"
+    ),
+    LocalLicense(
+        "Shizuku（协议与 Provider）",
+        "IShizukuService/Provider binder 投递机制",
+        "Apache-2.0",
+        "licenses/Apache-2.0.txt",
+        "https://github.com/RikkaApps/Shizuku"
+    ),
+    LocalLicense(
         "AzirX1337 CVE-2026-98260",
         "MIT 许可的参考实现",
         "MIT",
@@ -261,6 +273,7 @@ class MainActivity : ComponentActivity() {
     private val diagLines = mutableListOf<String>()
     private val timeFmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
     private var busy by mutableStateOf(false)
+    private var activating by mutableStateOf(false)
     private var authorized by mutableStateOf(false)
     private var binderReady by mutableStateOf(false)
     private var ksuActive by mutableStateOf(false)
@@ -310,22 +323,231 @@ class MainActivity : ComponentActivity() {
     private var aboutPage by mutableStateOf(AboutPage.HOME)
     private var aboutLicense by mutableStateOf<LicenseItem?>(null)
     private var showDonate by mutableStateOf(false)
+    private var showWiredAdb by mutableStateOf(false)
+    private var showAutoStart by mutableStateOf(false)
 
     private val permissionListener = Shizuku.OnRequestPermissionResultListener { code, result ->
         if (code == REQ_SHIZUKU) onPermissionResult(result == PackageManager.PERMISSION_GRANTED)
-    }
-    private val stellarPermissionListener = Stellar.OnRequestPermissionResultListener { code, allowed, _ ->
-        if (code == REQ_SHIZUKU) onPermissionResult(allowed)
     }
     private val binderListener = Shizuku.OnBinderReceivedListener {
         binderReady = PrivService.pick() != null
         refreshAuth()
         refreshKsuAsync()
     }
-    private val stellarBinderListener = Stellar.OnBinderReceivedListener {
-        binderReady = PrivService.pick() != null
-        refreshAuth()
-        refreshKsuAsync()
+
+    private var autoConnectTried = false
+
+    private fun probeBackend() {
+        android.util.Log.i("SharkShell", "probe pick=" + PrivService.pick())
+        if (PrivService.pick() != null) {
+            binderReady = true
+            refreshAuth()
+            if (PrivService.pick() == PrivBackend.SELF) {
+                getSharedPreferences("pyb110", MODE_PRIVATE)
+                    .edit().putBoolean("shell_enabled", true).apply()
+            }
+            return
+        }
+        runCatching { SharkShell.requestBinder(this) }
+        lifecycleScope.launch {
+            repeat(10) {
+                if (PrivService.pick() != null) {
+                    binderReady = true
+                    refreshAuth()
+                    return@launch
+                }
+                delay(300)
+            }
+            binderReady = PrivService.pick() != null
+            refreshAuth()
+            if (!binderReady && !autoConnectTried &&
+                SharkShellActivator.hasPairedKey()
+            ) {
+                autoConnectTried = true
+                lifecycleScope.launch {
+                    val ok = ShellSupervisor.ensureServer(this@MainActivity) { msg ->
+                        addLog(msg)
+                    }
+                    binderReady = ok && PrivService.pick() != null
+                    refreshAuth()
+                    if (ok) autoConnectTried = false
+                }
+            }
+        }
+    }
+
+    private fun startShellActivation() {
+        if (PrivService.pick() != null) {
+            binderReady = true
+            refreshAuth()
+            addLog("特权服务已连接，无需重新激活")
+            return
+        }
+        if (activating) return
+        if (SharkShellActivator.hasPairedKey()) {
+            /* Already paired: reconnect silently before bothering the user
+             * with the pairing notification and the settings jump. */
+            activating = true
+            addLog("尝试自动连接特权服务…")
+            Toast.makeText(this, "正在自动连接…", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch {
+                val ok = runCatching {
+                    ShellSupervisor.ensureServerQuick(this@MainActivity) { addLog(it) }
+                }.getOrDefault(false)
+                activating = false
+                if (ok && PrivService.pick() != null) {
+                    binderReady = true
+                    getSharedPreferences("pyb110", MODE_PRIVATE)
+                        .edit().putBoolean("shell_enabled", true).apply()
+                    refreshAuth()
+                    addLog("特权服务已连接")
+                    return@launch
+                }
+                addLog("自动连接失败，开始配对流程")
+                beginPairingFlow()
+            }
+            return
+        }
+        beginPairingFlow()
+    }
+
+    private fun beginPairingFlow() {
+        openWirelessDebuggingSettings()
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            addLog("请授予通知权限（配对码在通知栏输入）")
+            Toast.makeText(this, "配对码在通知栏输入，请授予通知权限", Toast.LENGTH_LONG).show()
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS_ACT
+            )
+            return
+        }
+        if (!SharkShellActivator.hasLocalNetwork(this)) {
+            addLog("请先授予“附近设备/本地网络”权限")
+            requestPermissions(
+                arrayOf(roro.stellar.manager.compat.LocalNetwork.PERMISSION),
+                REQ_LOCAL_NET
+            )
+            return
+        }
+        if (activating) return
+        activating = true
+        /* Show the notification first; the service probes and bails out fast
+         * when the backend is already reachable. */
+        runCatching {
+            startForegroundService(roro.stellar.manager.adb.AdbPairingService.startIntent(this@MainActivity))
+        }.onFailure { addLog("启动配对流程失败：$it") }
+        runCatching { SharkShell.requestBinder(this) }
+        lifecycleScope.launch {
+            for (i in 0 until 4) {
+                if (PrivService.pick() != null) {
+                    binderReady = true
+                    refreshAuth()
+                    break
+                }
+                delay(300)
+            }
+            activating = false
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val granted = grantResults.isNotEmpty() &&
+            grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+        when (requestCode) {
+            REQ_NOTIFICATIONS_ACT -> {
+                if (granted) {
+                    startShellActivation()
+                } else {
+                    addLog("未授予通知权限，配对通知无法显示")
+                    openAppNotificationSettings()
+                }
+            }
+            REQ_LOCAL_NET -> {
+                if (granted) startShellActivation()
+                else addLog("未授予本地网络权限，无法连接无线调试")
+            }
+        }
+    }
+
+    private fun openWirelessDebuggingSettings() {
+        val attempts = listOf(
+            Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"),
+            Intent().setComponent(
+                ComponentName(
+                    "com.android.settings",
+                    "com.android.settings.Settings\$WirelessDebuggingActivity"
+                )
+            ),
+            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        )
+        for ((index, intent) in attempts.withIndex()) {
+            val ok = runCatching {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            }.getOrDefault(false)
+            if (ok) {
+                addLog(if (index < 2) "已跳转无线调试" else "本机无无线调试页，已跳转开发者选项")
+                return
+            }
+        }
+        addLog("跳转无线调试失败")
+    }
+
+    @Composable
+    private fun AutoStartDialog() {
+        val scheme = CouiTheme.colorScheme
+        val go = CouiDialogAction(
+            text = "去设置",
+            onClick = {
+                showAutoStart = false
+                if (!openAutoStartSettings()) {
+                    Toast.makeText(
+                        this, "未找到自启动设置，请手动在系统设置中允许", Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            style = CouiDialogActionStyle.Primary,
+            colors = CouiDialogDefaults.primaryActionColors(scheme.accent)
+        )
+        val dismiss = CouiDialogAction(text = "稍后", onClick = { showAutoStart = false })
+        Dialog(
+            onDismissRequest = { showAutoStart = false },
+            title = "自启动权限",
+            confirmAction = go,
+            dismissAction = dismiss,
+            visible = showAutoStart
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CouiDialogDefaults.contentPadding)
+            ) {
+                Text(
+                    text = "请在 MIUI/HyperOS 的自启动管理中允许 Shark 自启动，否则重启后无法自动越狱。",
+                    kind = CouiTextKind.Body,
+                    color = scheme.onSurface,
+                    textAlign = TextAlign.Start
+                )
+            }
+        }
+    }
+
+    private fun openAppNotificationSettings() {
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            addLog("请在系统设置中允许通知后再点激活")
+        }.onFailure { addLog("打开通知设置失败：${it.message}") }
     }
 
     private fun onPermissionResult(ok: Boolean) {
@@ -336,6 +558,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        probeBackend()
         if (updateCheckedThisForeground) return
         updateCheckedThisForeground = true
         if (updateDialogVisible || updateDownloading) return
@@ -447,8 +670,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Shizuku.addRequestPermissionResultListener(permissionListener)
         Shizuku.addBinderReceivedListenerSticky(binderListener)
-        Stellar.addRequestPermissionResultListener(stellarPermissionListener)
-        Stellar.addBinderReceivedListenerSticky(stellarBinderListener)
         binderReady = PrivService.pick() != null
         refreshAuth()
         antiRootGuard = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("antiroot_guard", true)
@@ -744,6 +965,8 @@ class MainActivity : ComponentActivity() {
         DroidspacesDialog()
         LicenseDetailDialog()
         DonateDialog()
+        WiredAdbDialog()
+        AutoStartDialog()
     }
 
     @Composable
@@ -1439,7 +1662,7 @@ class MainActivity : ComponentActivity() {
     private fun StatusCard(granted: Boolean) {
         val dark = CouiTheme.isDark
         val colors = CouiPageDefaults.themeColors(dark)
-        val backendName = PrivService.pick()?.label ?: "Stellar"
+        val backendName = PrivService.pick()?.label ?: "Shark Shell"
         val green = if (dark) Color(0xFF1A3825) else Color(0xFFDFFAE4)
         val greenTint = Color(0xFF36D167)
         Group(colors = colors.copy(card = if (granted) green else colors.card)) {
@@ -1485,34 +1708,111 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun PrimaryActionCard() {
         val colors = CouiPageDefaults.themeColors()
+        if (!binderReady && !busy && !activating) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CouiActionButton("无线调试", Modifier.weight(1f)) { startShellActivation() }
+                CouiActionButton("有线 ADB", Modifier.weight(1f)) { showWiredAdb = true }
+            }
+            return
+        }
         val label = when {
             busy -> "运行中…"
-            !binderReady -> "Stellar 未运行（点击打开）"
-            !authorized -> "授权 Shizuku"
+            activating -> "连接特权服务中…"
+            !authorized -> "授权特权服务"
             ksuActive -> "校验 / 再次越狱"
             else -> "一键越狱"
         }
         Group {
             Item(
                 onClick = {
-                    if (!busy) {
+                    if (!busy && !activating) {
                         when {
-                            !binderReady -> {
-                                addLog("Start Stellar or Shizuku first")
-                                PrivService.openManager(applicationContext)
-                            }
+                            !binderReady -> startShellActivation()
                             !authorized -> PrivService.request(REQ_SHIZUKU)
                             else -> runFlow()
                         }
                     }
                 },
-                enabled = !busy,
+                enabled = !busy && !activating,
                 trailing = { Chevron() }
             ) {
                 Text(
                     text = label,
                     kind = CouiTextKind.SectionTitle,
-                    color = if (busy) colors.disabled else colors.accent,
+                    color = if (busy || activating) colors.disabled else colors.accent,
+                    textAlign = TextAlign.Start
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun CouiActionButton(
+        text: String,
+        modifier: Modifier = Modifier,
+        onClick: () -> Unit
+    ) {
+        val scheme = CouiTheme.colorScheme
+        val source = remember { MutableInteractionSource() }
+        Box(
+            modifier = modifier
+                .height(48.dp)
+                .clip(CouiShape(24.dp, 2f))
+                .background(scheme.accent)
+                .couiButtonFeedback(CouiTheme.isDark, source, true)
+                .clickable(source, indication = null, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = text, kind = CouiTextKind.Body, color = scheme.onAccent)
+        }
+    }
+
+    @Composable
+    private fun WiredAdbDialog() {
+        val scheme = CouiTheme.colorScheme
+        val command = remember { SharkShell.adbCommand(this@MainActivity) }
+        val copy = CouiDialogAction(
+            text = "复制",
+            onClick = {
+                runCatching {
+                    getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("adb", command))
+                    addLog("已复制有线 ADB 激活命令")
+                }
+                showWiredAdb = false
+            },
+            style = CouiDialogActionStyle.Primary,
+            colors = CouiDialogDefaults.primaryActionColors(scheme.accent)
+        )
+        val dismiss = CouiDialogAction(text = "取消", onClick = { showWiredAdb = false })
+        Dialog(
+            onDismissRequest = { showWiredAdb = false },
+            title = "有线 ADB 激活",
+            confirmAction = copy,
+            dismissAction = dismiss,
+            visible = showWiredAdb
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CouiDialogDefaults.contentPadding)
+            ) {
+                Text(
+                    text = "手机连接电脑并开启 USB 调试后执行：",
+                    kind = CouiTextKind.Body,
+                    color = scheme.onSurface,
+                    textAlign = TextAlign.Start
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = command,
+                    kind = CouiTextKind.Body,
+                    color = scheme.onSurfaceVariant,
                     textAlign = TextAlign.Start
                 )
             }
@@ -1641,7 +1941,7 @@ class MainActivity : ComponentActivity() {
             item {
                 Group {
                     if (exploit != ExploitKind.UNSUPPORTED) {
-                        if (!hidesOplusOnlyOptions()) {
+                        if (showsOplusOnlyOptions()) {
                             SettingSwitchItem(
                                 icon = Icons.Filled.NotificationsOff,
                                 title = "越狱后禁用安全弹窗",
@@ -1667,7 +1967,7 @@ class MainActivity : ComponentActivity() {
                                 onSelect = { updateSoftRebootDelay(it) }
                             )
                         }
-                        if (!hidesOplusOnlyOptions()) {
+                        if (showsOplusOnlyOptions()) {
                             Divider(startIndent = itemDividerIndent(), color = colors.divider)
                             SettingSwitchItem(
                                 icon = Icons.Filled.RemoveModerator,
@@ -2656,18 +2956,7 @@ class MainActivity : ComponentActivity() {
             }.onFailure { addLog("Battery optimization request failed: $it") }
         }
         if (Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)) {
-            AlertDialog.Builder(this)
-                .setTitle("自启动权限")
-                .setMessage("请在 MIUI/HyperOS 的自启动管理中允许 Shark 自启动，否则重启后无法自动越狱。")
-                .setPositiveButton("去设置") { _, _ ->
-                    if (!openAutoStartSettings()) {
-                        Toast.makeText(
-                            this, "未找到自启动设置，请手动在系统设置中允许", Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
-                .setNegativeButton("稍后", null)
-                .show()
+            showAutoStart = true
         }
     }
 
@@ -2704,7 +2993,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Prefer the App's own KernelSU grant; fall back to Shizuku/Stellar.
+     * Prefer the App's own KernelSU grant.
      * The hot-switch card must not disappear just because the privileged
      * backend is not running while the App itself already has root.
      */
@@ -2848,7 +3137,7 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
                 if (PrivService.pick() == null) {
-                    addLog("No privileged backend (Stellar/Shizuku) running")
+                    addLog("Shark Shell 未连接")
                     return@launch
                 }
                 val (alreadyActive, _) = readDeviceState()
@@ -2907,6 +3196,11 @@ class MainActivity : ComponentActivity() {
                     selinuxText = se
                 }
                 addLog(if (active) "KernelSU module loaded" else "KernelSU module not loaded")
+                if (rc == 0 && active) {
+                    withContext(Dispatchers.IO) {
+                        Bootstrap.ensurePrivileges(applicationContext) { addLog(it) }
+                    }
+                }
                 if (rc == 0 && active && !softReboot) {
                     withContext(Dispatchers.Main) { launchManager() }
                 }
@@ -2959,8 +3253,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(permissionListener)
         Shizuku.removeBinderReceivedListener(binderListener)
-        Stellar.removeRequestPermissionResultListener(stellarPermissionListener)
-        Stellar.removeBinderReceivedListener(stellarBinderListener)
         super.onDestroy()
     }
 
@@ -2991,17 +3283,8 @@ class MainActivity : ComponentActivity() {
         DYNAMIC("Dynamic Switching", "me.weishu.kernelsu", "kernelsu")
     }
 
-    private fun isVivoV2505a(): Boolean =
-        (exploit == ExploitKind.CVE61223 || exploit == ExploitKind.CVE61258) &&
-            kernelVersion.contains("abogki")
-
-    /** The OPPO anti-root actions are meaningless on the Xiaomi-port kernels. */
-    private fun isXiaomiPortKernel(): Boolean =
-        kernelVersion == "6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k" ||
-            kernelVersion == "6.18.21-android17-5-g284297031c53-abogki555938958-4k"
-
-    private fun hidesOplusOnlyOptions(): Boolean =
-        isVivoV2505a() || isXiaomiPortKernel()
+    /** The OPPO anti-root actions only exist on the ColorOS family. */
+    private fun showsOplusOnlyOptions(): Boolean = JailbreakCore.isOplusDevice()
 
     /** OriginOS 7 builds load the KSU LKM through the hooks_defend gate. */
     private fun isGateKernel(): Boolean =
@@ -3029,6 +3312,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val REQ_SHIZUKU = 1001
-        private const val REQ_NOTIFICATIONS = 1002
+        private const val REQ_LOCAL_NET = 1002
+        private const val REQ_NOTIFICATIONS_ACT = 1003
+        private const val REQ_NOTIFICATIONS = 1004
     }
 }

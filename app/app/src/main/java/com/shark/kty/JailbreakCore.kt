@@ -106,6 +106,15 @@ object JailbreakCore {
             Build.BRAND.equals("vivo", ignoreCase = true) ||
             Build.BRAND.equals("iQOO", ignoreCase = true)
 
+    /* Same family test as the runner's is_oplus_family(). */
+    fun isOplusDevice(): Boolean {
+        val manufacturer = Build.MANUFACTURER.orEmpty().lowercase()
+        val brand = Build.BRAND.orEmpty().lowercase()
+        return manufacturer in OPLUS_FAMILY || brand in OPLUS_FAMILY
+    }
+
+    private val OPLUS_FAMILY = setOf("oppo", "oneplus", "realme", "oplus")
+
     /** Chase pays off on vivo/iQOO; on Xiaomi and ColorOS ports it is opt-in. */
     fun defaultChaseRetry(kind: String): Boolean =
         isVivoOemDevice() || kind == "CVE61223" || kind == "CVE66127"
