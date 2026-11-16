@@ -3280,6 +3280,8 @@ class MainActivity : ComponentActivity() {
         NEXT("KernelSU Next", "com.rifsxd.ksunext", "next"),
         BAKASU("BakaSU", "com.resukisu.resukisu", "bakasu"),
         SUKISU("SukiSU Ultra", "com.sukisu.ultra", "sukisu"),
+        YUKISU("YukiSU", "org.rouyashiki.yukisu", "yukisu"),
+        SUKISU_NOVA("SukiSU Nova", "com.sukisu.nova", "sukisu_nova"),
         DYNAMIC("Dynamic Switching", "me.weishu.kernelsu", "kernelsu")
     }
 

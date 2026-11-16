@@ -125,6 +125,8 @@ object JailbreakCore {
         "NEXT" -> "next" to "com.rifsxd.ksunext"
         "BAKASU" -> "bakasu" to "com.resukisu.resukisu"
         "SUKISU" -> "sukisu" to "com.sukisu.ultra"
+        "YUKISU" -> "yukisu" to "org.rouyashiki.yukisu"
+        "SUKISU_NOVA" -> "sukisu_nova" to "com.sukisu.nova"
         else -> "kernelsu" to "me.weishu.kernelsu"
     }
 
@@ -133,6 +135,8 @@ object JailbreakCore {
         "NEXT" -> "KernelSU Next"
         "BAKASU" -> "BakaSU"
         "SUKISU" -> "SukiSU Ultra"
+        "YUKISU" -> "YukiSU"
+        "SUKISU_NOVA" -> "SukiSU Nova"
         "DYNAMIC" -> "Dynamic Switching"
         else -> "KernelSU"
     }
