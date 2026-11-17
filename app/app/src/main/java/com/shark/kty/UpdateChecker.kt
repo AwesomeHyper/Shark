@@ -79,7 +79,8 @@ object UpdateChecker {
         val version = tag.removePrefix("v").removePrefix("V")
         if (version.isBlank()) return null
 
-        var apk: UpdateAsset? = null
+        var apkFull: UpdateAsset? = null
+        var apkLite: UpdateAsset? = null
         var shaAsset: UpdateAsset? = null
         val assets = json.optJSONArray("assets") ?: json.optJSONArray("attach_files")
         if (assets != null) {
@@ -90,7 +91,13 @@ object UpdateChecker {
                     .ifBlank { item.optString("download_url") }
                 if (url.isBlank()) continue
                 val asset = UpdateAsset(name, url, item.optLong("size", 0L))
-                if (apk == null && name.endsWith(".apk", ignoreCase = true)) apk = asset
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    if (name.contains("lite", ignoreCase = true)) {
+                        if (apkLite == null) apkLite = asset
+                    } else if (apkFull == null) {
+                        apkFull = asset
+                    }
+                }
                 if (shaAsset == null &&
                     (name.endsWith(".sha256", ignoreCase = true) ||
                         name.endsWith(".sha256.txt", ignoreCase = true))
@@ -99,7 +106,8 @@ object UpdateChecker {
                 }
             }
         }
-        val apkAsset = apk ?: return null
+        val apkAsset = (if (BuildConfig.LITE) apkLite ?: apkFull else apkFull ?: apkLite)
+            ?: return null
         val releaseBody = json.optString("body")
         val expectedSha = shaAsset
             ?.let { runCatching { downloadText(it.url) }.getOrNull() }

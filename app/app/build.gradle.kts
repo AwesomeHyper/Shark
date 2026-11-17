@@ -76,6 +76,32 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
     }
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") {
+            dimension = "edition"
+            buildConfigField("boolean", "LITE", "false")
+            manifestPlaceholders["appLabel"] = "Shark"
+        }
+        create("lite") {
+            dimension = "edition"
+            buildConfigField("boolean", "LITE", "true")
+            manifestPlaceholders["appLabel"] = "Shark Lite"
+            versionNameSuffix = "-lite"
+            externalNativeBuild {
+                cmake {
+                    arguments += "-DSHARK_LITE=ON"
+                }
+            }
+        }
+    }
+    sourceSets {
+        /* The self-shell natives and the heavy optional payloads are
+         * declared per edition so the lite APK only carries libk*.so. */
+        getByName("main").jniLibs.setSrcDirs(emptyList<String>())
+        getByName("full").jniLibs.srcDir("src/main/jniLibs")
+        getByName("lite").jniLibs.srcDir(layout.buildDirectory.dir("generated/liteJniLibs").get().asFile)
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -113,6 +139,24 @@ android {
 }
 
 
+/* Lite keeps only the per-kernel runners; the manager ksud comes from the
+ * installed manager APK and self-shell/pairing natives are not built. */
+val prepareLiteJniLibs = tasks.register<Sync>("prepareLiteJniLibs") {
+    from(layout.projectDirectory.dir("src/main/jniLibs"))
+    include(
+        "arm64-v8a/libk6*.so",
+        "arm64-v8a/libsusfs_guard_lkm.so",
+        "arm64-v8a/libsusfs_guard_lkm_612.so",
+        "arm64-v8a/libhybridmount.so"
+    )
+    into(layout.buildDirectory.dir("generated/liteJniLibs"))
+}
+tasks.configureEach {
+    if (name.startsWith("mergeLite") && name.endsWith("JniLibFolders")) {
+        dependsOn(prepareLiteJniLibs)
+    }
+}
+
 aboutLibraries {
     library {
         duplicationMode = com.mikepenz.aboutlibraries.plugin.DuplicateMode.MERGE
@@ -133,6 +177,7 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:aidl:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("com.github.roro2239:Stellar-API:1.0.3")
     implementation("org.lsposed.libcxx:libcxx:27.0.12077973")
     implementation("io.github.vvb2060.ndk:boringssl:20250114")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.80")

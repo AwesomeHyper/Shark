@@ -183,11 +183,8 @@ object JailbreakCore {
     fun buildEnv(context: Context, cfg: EnvConfig, dir: String): Array<String> {
         val runtime = managerRuntime(cfg.managerKind)
         val gate = isGateKernel(cfg.kind, cfg.release)
-        val susfsActive = cfg.susfsSupport && supportsSusfs(cfg.kind, gate)
-        val susfsKo =
-            if (cfg.kind == "CVE61821") "libsusfs_guard_lkm.so" else "libsusfs_guard_lkm_612.so"
         val nativeDir = context.applicationInfo.nativeLibraryDir
-        return arrayOf(
+        val env = mutableListOf(
             "PATH=/system/bin:/system/xbin:/data/adb/ksu/bin",
             "HOME=/",
             "PYB110_DIR=$dir",
@@ -196,15 +193,23 @@ object JailbreakCore {
             "PYB110_UNLOAD_GUARD=${if (cfg.unloadGuard) "1" else "0"}",
             "PYB110_GATE=${if (gate) "1" else "0"}",
             "PYB110_DISABLE_ANTIROOT=${if (cfg.antiRootGuard) "1" else "0"}",
-            "PYB110_SUSFS=${if (susfsActive) "1" else "0"}",
-            "PYB110_VFS=${if (cfg.vfsSupport) "1" else "0"}",
             "PYB110_CHASE=${if (cfg.chaseRetry) "1" else "0"}",
-            "PYB110_UNIVERSAL=${if (cfg.universal) "1" else "0"}",
-            "PYB110_UNIVERSAL_KSUD=$nativeDir/libksud_universal.so",
-            "PYB110_FILES_DIR=${context.filesDir.absolutePath}",
-            "PYB110_SUSFS_KO=$nativeDir/$susfsKo",
-            "PYB110_VFS_KO=$nativeDir/libhybridmount.so"
+            "PYB110_FILES_DIR=${context.filesDir.absolutePath}"
         )
+        /* SUSFS/VFS are available in both editions; the universal ksud is a
+         * full-only feature. */
+        val susfsActive = cfg.susfsSupport && supportsSusfs(cfg.kind, gate)
+        val susfsKo =
+            if (cfg.kind == "CVE61821") "libsusfs_guard_lkm.so" else "libsusfs_guard_lkm_612.so"
+        env += "PYB110_SUSFS=${if (susfsActive) "1" else "0"}"
+        env += "PYB110_VFS=${if (cfg.vfsSupport) "1" else "0"}"
+        env += "PYB110_SUSFS_KO=$nativeDir/$susfsKo"
+        env += "PYB110_VFS_KO=$nativeDir/libhybridmount.so"
+        if (!BuildConfig.LITE) {
+            env += "PYB110_UNIVERSAL=${if (cfg.universal) "1" else "0"}"
+            env += "PYB110_UNIVERSAL_KSUD=$nativeDir/libksud_universal.so"
+        }
+        return env.toTypedArray()
     }
 
     fun runStreaming(

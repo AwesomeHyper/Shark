@@ -136,6 +136,7 @@ import kotlinx.coroutines.withContext
 import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.entity.Library
 import rikka.shizuku.Shizuku
+import roro.stellar.Stellar
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
@@ -205,57 +206,57 @@ private data class LocalLicense(
     val url: String?,
 )
 
-private val localLicenses = listOf(
-    LocalLicense(
+private val localLicenses: List<LocalLicense> = buildList {
+    add(LocalLicense(
         "Shark（本项目）",
         "项目自研代码",
         "GPL-3.0",
         "licenses/GPL-3.0.txt",
         "https://www.gnu.org/licenses/gpl-3.0.html"
-    ),
-    LocalLicense(
+    ))
+    add(LocalLicense(
         "NOTICE",
         "第三方来源、署名与声明",
         "NOTICE",
         "licenses/NOTICE.txt",
         null
-    ),
-    LocalLicense(
+    ))
+    add(LocalLicense(
         "SUSFS guard / Hybrid Mount",
         "随 App 分发的内核模块",
         "GPL-2.0",
         "licenses/GPL-2.0.txt",
         "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html"
-    ),
-    LocalLicense(
+    ))
+    add(LocalLicense(
         "Stellar（部分代码）",
         "无线 ADB 配对/激活与原生 starter 的移植来源",
         "MPL-2.0",
         "licenses/MPL-2.0.txt",
         "https://github.com/roro2239/Stellar"
-    ),
-    LocalLicense(
+    ))
+    add(LocalLicense(
         "Shizuku（协议与 Provider）",
         "IShizukuService/Provider binder 投递机制",
         "Apache-2.0",
         "licenses/Apache-2.0.txt",
         "https://github.com/RikkaApps/Shizuku"
-    ),
-    LocalLicense(
+    ))
+    add(LocalLicense(
         "AzirX1337 CVE-2026-98260",
         "MIT 许可的参考实现",
         "MIT",
         "licenses/MIT.txt",
         "https://github.com/AzirX1337/CVE-2026-98260-OnePlus16-PYB110-Jailbreak"
-    ),
-    LocalLicense(
+    ))
+    add(LocalLicense(
         "YuKongA CVE-2026-98260",
         "MIT 许可的参考实现",
         "MIT",
         "licenses/MIT.txt",
         "https://github.com/YuKongA/CVE-2026-98260"
-    )
-)
+    ))
+}
 
 private fun Library.toLicenseItem(): LicenseItem = LicenseItem(
     name = name,
@@ -334,11 +335,25 @@ class MainActivity : ComponentActivity() {
         refreshAuth()
         refreshKsuAsync()
     }
+    private val stellarPermissionListener = Stellar.OnRequestPermissionResultListener { code, allowed, _ ->
+        if (code == REQ_SHIZUKU) onPermissionResult(allowed)
+    }
+    private val stellarBinderListener = Stellar.OnBinderReceivedListener {
+        binderReady = PrivService.pick() != null
+        refreshAuth()
+        refreshKsuAsync()
+    }
 
     private var autoConnectTried = false
 
     private fun probeBackend() {
         android.util.Log.i("SharkShell", "probe pick=" + PrivService.pick())
+        if (BuildConfig.LITE) {
+            binderReady = PrivService.pick() != null
+            refreshAuth()
+            if (binderReady) refreshKsuAsync()
+            return
+        }
         if (PrivService.pick() != null) {
             binderReady = true
             refreshAuth()
@@ -670,6 +685,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Shizuku.addRequestPermissionResultListener(permissionListener)
         Shizuku.addBinderReceivedListenerSticky(binderListener)
+        if (BuildConfig.LITE) {
+            Stellar.addRequestPermissionResultListener(stellarPermissionListener)
+            Stellar.addBinderReceivedListenerSticky(stellarBinderListener)
+        }
         binderReady = PrivService.pick() != null
         refreshAuth()
         antiRootGuard = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("antiroot_guard", true)
@@ -690,11 +709,20 @@ class MainActivity : ComponentActivity() {
             .getBoolean("chase_retry", defaultChaseRetry())
         autoJailbreak = getSharedPreferences("pyb110", MODE_PRIVATE)
             .getBoolean("auto_jailbreak", false)
-        if (manager == ManagerKind.DYNAMIC && !supportsUniversal()) {
+        if (manager == ManagerKind.DYNAMIC && (!supportsUniversal() || BuildConfig.LITE)) {
             manager = ManagerKind.KERNELSU
         }
         dynamicSwitching = manager == ManagerKind.DYNAMIC
         hotManager = if (dynamicSwitching) ManagerKind.KERNELSU else manager
+        if (BuildConfig.LITE) {
+            /* ColorOS actions stay default-on; the lite edition drops the
+             * auto-jailbreak and universal-manager features entirely. */
+            autoJailbreak = false
+            if (JailbreakCore.isOplusDevice()) {
+                antiRootGuard = true
+                unloadGuard = true
+            }
+        }
         deviceModel = resolveDeviceName()
         refreshStaticStateAsync()
         refreshKsuAsync()
@@ -904,7 +932,11 @@ class MainActivity : ComponentActivity() {
                     showManual -> AppTopBar("使用手册", onBack = { showManual = false })
                     tab == AppTab.ABOUT && aboutPage == AboutPage.LICENSES ->
                         AppTopBar("开放源代码许可", onBack = { aboutPage = AboutPage.HOME })
-                    else -> AppTopBar(if (tab == AppTab.HOME) "Shark" else tab.label)
+                    else -> AppTopBar(
+                        if (tab == AppTab.HOME) {
+                            if (BuildConfig.LITE) "Shark Lite" else "Shark"
+                        } else tab.label
+                    )
                 }
             },
             bottomBar = {
@@ -962,11 +994,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         UpdateDialog()
-        DroidspacesDialog()
+        if (!BuildConfig.LITE) {
+            DroidspacesDialog()
+            WiredAdbDialog()
+            AutoStartDialog()
+        }
         LicenseDetailDialog()
         DonateDialog()
-        WiredAdbDialog()
-        AutoStartDialog()
     }
 
     @Composable
@@ -1662,7 +1696,8 @@ class MainActivity : ComponentActivity() {
     private fun StatusCard(granted: Boolean) {
         val dark = CouiTheme.isDark
         val colors = CouiPageDefaults.themeColors(dark)
-        val backendName = PrivService.pick()?.label ?: "Shark Shell"
+        val backendName = PrivService.pick()?.label
+            ?: if (BuildConfig.LITE) "Stellar" else "Shark Shell"
         val green = if (dark) Color(0xFF1A3825) else Color(0xFFDFFAE4)
         val greenTint = Color(0xFF36D167)
         Group(colors = colors.copy(card = if (granted) green else colors.card)) {
@@ -1708,7 +1743,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun PrimaryActionCard() {
         val colors = CouiPageDefaults.themeColors()
-        if (!binderReady && !busy && !activating) {
+        if (!BuildConfig.LITE && !binderReady && !busy && !activating) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1723,7 +1758,8 @@ class MainActivity : ComponentActivity() {
         val label = when {
             busy -> "运行中…"
             activating -> "连接特权服务中…"
-            !authorized -> "授权特权服务"
+            !binderReady -> if (BuildConfig.LITE) "Stellar 未运行（点击打开）" else "连接特权服务"
+            !authorized -> if (BuildConfig.LITE) "授权 Stellar" else "授权特权服务"
             ksuActive -> "校验 / 再次越狱"
             else -> "一键越狱"
         }
@@ -1732,7 +1768,11 @@ class MainActivity : ComponentActivity() {
                 onClick = {
                     if (!busy && !activating) {
                         when {
-                            !binderReady -> startShellActivation()
+                            !binderReady -> if (BuildConfig.LITE) {
+                                PrivService.openManager(this@MainActivity)
+                            } else {
+                                startShellActivation()
+                            }
                             !authorized -> PrivService.request(REQ_SHIZUKU)
                             else -> runFlow()
                         }
@@ -1919,7 +1959,7 @@ class MainActivity : ComponentActivity() {
     private fun ExtrasScreen(inner: PaddingValues) {
         val colors = CouiPageDefaults.themeColors()
         LaunchedEffect(exploit) {
-            if (!supportsUniversal()) {
+            if (BuildConfig.LITE || !supportsUniversal()) {
                 universalLoaded = false
                 return@LaunchedEffect
             }
@@ -1941,7 +1981,7 @@ class MainActivity : ComponentActivity() {
             item {
                 Group {
                     if (exploit != ExploitKind.UNSUPPORTED) {
-                        if (showsOplusOnlyOptions()) {
+                        if (!BuildConfig.LITE && showsOplusOnlyOptions()) {
                             SettingSwitchItem(
                                 icon = Icons.Filled.NotificationsOff,
                                 title = "越狱后禁用安全弹窗",
@@ -1967,7 +2007,7 @@ class MainActivity : ComponentActivity() {
                                 onSelect = { updateSoftRebootDelay(it) }
                             )
                         }
-                        if (showsOplusOnlyOptions()) {
+                        if (!BuildConfig.LITE && showsOplusOnlyOptions()) {
                             Divider(startIndent = itemDividerIndent(), color = colors.divider)
                             SettingSwitchItem(
                                 icon = Icons.Filled.RemoveModerator,
@@ -1976,7 +2016,7 @@ class MainActivity : ComponentActivity() {
                                 onCheckedChange = { updateUnloadGuard(it) }
                             )
                         }
-                        if (supportsChaseRetry()) {
+                        if (!BuildConfig.LITE && supportsChaseRetry()) {
                             Divider(startIndent = itemDividerIndent(), color = colors.divider)
                             SettingSwitchItem(
                                 icon = Icons.Filled.Refresh,
@@ -1985,16 +2025,21 @@ class MainActivity : ComponentActivity() {
                                 onCheckedChange = { updateChaseRetry(it) }
                             )
                         }
-                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
-                        SettingSwitchItem(
-                            icon = Icons.Filled.PowerSettingsNew,
-                            title = "开机自动越狱",
-                            checked = autoJailbreak,
-                            onCheckedChange = { updateAutoJailbreak(it) }
-                        )
-                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        if (!BuildConfig.LITE) {
+                            Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                            SettingSwitchItem(
+                                icon = Icons.Filled.PowerSettingsNew,
+                                title = "开机自动越狱",
+                                checked = autoJailbreak,
+                                onCheckedChange = { updateAutoJailbreak(it) }
+                            )
+                            Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        }
                     }
                     if (supportsSusfs()) {
+                        if (BuildConfig.LITE) {
+                            Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        }
                         SettingSwitchItem(
                             icon = Icons.Filled.Extension,
                             title = "SUSFS 支持",
@@ -2011,7 +2056,7 @@ class MainActivity : ComponentActivity() {
                             onCheckedChange = { updateVfsSupport(it) }
                         )
                     }
-                    if (supportsUniversal() && universalLoaded) {
+                    if (!BuildConfig.LITE && supportsUniversal() && universalLoaded) {
                         Divider(startIndent = itemDividerIndent(), color = colors.divider)
                         DropdownItem(
                             icon = Icons.Filled.SwapHoriz,
@@ -2037,7 +2082,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            if (exploit == ExploitKind.CVE61821) {
+            if (!BuildConfig.LITE && exploit == ExploitKind.CVE61821) {
                 item {
                     Group {
                         SettingItem(
@@ -2065,7 +2110,8 @@ class MainActivity : ComponentActivity() {
         val context = LocalContext.current
         val markdown = remember {
             runCatching {
-                context.assets.open("manual.md").bufferedReader().use { it.readText() }
+                val asset = if (BuildConfig.LITE) "manual_lite.md" else "manual.md"
+                context.assets.open(asset).bufferedReader().use { it.readText() }
             }.getOrElse { "# 使用手册\n\n手册内容读取失败。" }
         }
         val blocks = remember(markdown) { parseManualMarkdown(markdown) }
@@ -2603,7 +2649,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         Text(
-                            text = "Shark",
+                            text = if (BuildConfig.LITE) "Shark Lite" else "Shark",
                             kind = CouiTextKind.SectionTitle,
                             color = colors.title
                         )
@@ -3137,7 +3183,8 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
                 if (PrivService.pick() == null) {
-                    addLog("Shark Shell 未连接")
+                    addLog(if (BuildConfig.LITE) "Stellar/Shizuku 未连接，请先授权"
+                    else "Shark Shell 未连接")
                     return@launch
                 }
                 val (alreadyActive, _) = readDeviceState()
@@ -3196,7 +3243,7 @@ class MainActivity : ComponentActivity() {
                     selinuxText = se
                 }
                 addLog(if (active) "KernelSU module loaded" else "KernelSU module not loaded")
-                if (rc == 0 && active) {
+                if (rc == 0 && active && !BuildConfig.LITE) {
                     withContext(Dispatchers.IO) {
                         Bootstrap.ensurePrivileges(applicationContext) { addLog(it) }
                     }
@@ -3239,11 +3286,11 @@ class MainActivity : ComponentActivity() {
             kind = exploit.name,
             release = kernelVersion,
             managerKind = manager.name,
-            antiRootGuard = antiRootGuard,
-            unloadGuard = unloadGuard,
+            antiRootGuard = if (BuildConfig.LITE) JailbreakCore.isOplusDevice() else antiRootGuard,
+            unloadGuard = if (BuildConfig.LITE) JailbreakCore.isOplusDevice() else unloadGuard,
             susfsSupport = susfsSupport,
             vfsSupport = vfsSupport,
-            universal = dynamicSwitching && supportsUniversal(),
+            universal = !BuildConfig.LITE && dynamicSwitching && supportsUniversal(),
             chaseRetry = chaseRetry
         )
         val env = JailbreakCore.buildEnv(applicationContext, cfg, dir)
@@ -3253,6 +3300,10 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(permissionListener)
         Shizuku.removeBinderReceivedListener(binderListener)
+        if (BuildConfig.LITE) {
+            Stellar.removeRequestPermissionResultListener(stellarPermissionListener)
+            Stellar.removeBinderReceivedListener(stellarBinderListener)
+        }
         super.onDestroy()
     }
 
@@ -3306,7 +3357,7 @@ class MainActivity : ComponentActivity() {
     private fun defaultChaseRetry(): Boolean = JailbreakCore.defaultChaseRetry(exploit.name)
 
     private fun managerChoices(): List<ManagerKind> =
-        if (supportsUniversal()) ManagerKind.entries
+        if (!BuildConfig.LITE && supportsUniversal()) ManagerKind.entries
         else ManagerKind.entries.filter { it != ManagerKind.DYNAMIC }
 
     private fun hotManagerChoices(): List<ManagerKind> =
