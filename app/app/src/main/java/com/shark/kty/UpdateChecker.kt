@@ -81,7 +81,7 @@ object UpdateChecker {
 
         var apkFull: UpdateAsset? = null
         var apkLite: UpdateAsset? = null
-        var shaAsset: UpdateAsset? = null
+        val shaAssets = mutableListOf<UpdateAsset>()
         val assets = json.optJSONArray("assets") ?: json.optJSONArray("attach_files")
         if (assets != null) {
             for (i in 0 until assets.length()) {
@@ -98,21 +98,19 @@ object UpdateChecker {
                         apkFull = asset
                     }
                 }
-                if (shaAsset == null &&
-                    (name.endsWith(".sha256", ignoreCase = true) ||
-                        name.endsWith(".sha256.txt", ignoreCase = true))
+                if (name.endsWith(".sha256", ignoreCase = true) ||
+                    name.endsWith(".sha256.txt", ignoreCase = true)
                 ) {
-                    shaAsset = asset
+                    shaAssets += asset
                 }
             }
         }
-        val apkAsset = (if (BuildConfig.LITE) apkLite ?: apkFull else apkFull ?: apkLite)
-            ?: return null
+        val apkAsset = (if (BuildConfig.LITE) apkLite else apkFull) ?: return null
+        val singleApk = listOfNotNull(apkFull, apkLite).size == 1
         val releaseBody = json.optString("body")
-        val expectedSha = shaAsset
-            ?.let { runCatching { downloadText(it.url) }.getOrNull() }
-            ?.let(::extractSha256)
-            ?: extractSha256(releaseBody)
+        val expectedSha = shaForAsset(apkAsset, shaAssets, singleApk)
+            ?: extractSha256ForAsset(releaseBody, apkAsset.name)
+            ?: if (singleApk) extractUniqueSha256(releaseBody) else null
         val pageUrl = json.optString("html_url").ifBlank {
             if (gitee) "https://gitee.com/puci1/Shark/releases"
             else "https://github.com/Yunnijian/Shark-Releases/releases/tag/$tag"
@@ -208,11 +206,51 @@ object UpdateChecker {
         return hashes(incoming) == hashes(current)
     }
 
-    private fun extractSha256(text: String): String? =
-        Regex("(?i)sha-?256\\s*[:：=]?\\s*([0-9a-f]{64})")
-            .find(text)
-            ?.groupValues
-            ?.getOrNull(1)
+    private fun extractUniqueSha256(text: String): String? =
+        shaRegex.findAll(text).map { it.value.lowercase() }.toSet().singleOrNull()
+
+    private fun extractSha256ForAsset(text: String, apkName: String): String? {
+        val base = apkName.substringAfterLast('/').substringAfterLast('\\')
+        val names = listOf(base, base.removeSuffix(".apk"))
+        for (line in text.lineSequence()) {
+            if (names.any { hasAssetName(line, it) }) {
+                shaRegex.find(line)?.let { return it.value }
+            }
+        }
+        return null
+    }
+
+    private fun hasAssetName(line: String, name: String): Boolean {
+        if (name.isBlank()) return false
+        val pattern = Regex(
+            "(?i)(?<![A-Za-z0-9._-])" + Regex.escape(name) +
+                "(?![A-Za-z0-9._-])"
+        )
+        return pattern.containsMatchIn(line)
+    }
+
+    private fun shaForAsset(
+        apk: UpdateAsset,
+        shas: List<UpdateAsset>,
+        singleApk: Boolean,
+    ): String? {
+        val base = normalizeAssetName(apk.name)
+        val match = shas.firstOrNull { normalizeAssetName(it.name) == base }
+            ?: shas.singleOrNull()?.takeIf { singleApk }
+        return match
+            ?.let { runCatching { downloadText(it.url) }.getOrNull() }
+            ?.let { extractSha256ForAsset(it, apk.name) ?: extractUniqueSha256(it) }
+    }
+
+    private fun normalizeAssetName(name: String): String =
+        name.substringAfterLast('/').substringAfterLast('\\')
+            .removeSuffix(".txt")
+            .removeSuffix(".sha256")
+            .removeSuffix(".apk")
+            .trim()
+            .lowercase()
+
+    private val shaRegex = Regex("(?i)\\b[0-9a-f]{64}\\b")
 
     private fun parseVersion(version: String): List<Int> =
         Regex("\\d+").findAll(version).map { it.value.toInt() }.take(4).toList()
