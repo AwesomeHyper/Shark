@@ -3217,6 +3217,13 @@ class MainActivity : ComponentActivity() {
             addLog("Manager launch entry not found: ${manager.pkg}")
             return
         }
+        /* late-load: the manager only picks up the driver when its own
+           process starts fresh, so drop any running instance first. */
+        runCatching {
+            PrivService.newProcess(
+                arrayOf("am", "force-stop", manager.pkg), shizukuEnv(), "/"
+            ).waitFor()
+        }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         runCatching { startActivity(intent) }
             .onFailure { addLog("Failed to open manager: $it") }
@@ -3253,7 +3260,7 @@ class MainActivity : ComponentActivity() {
                 val (alreadyActive, _) = readDeviceState()
                 val ksudPreflight = PrivService.newProcess(
                     arrayOf("sh", "-c",
-                        "[ -n \"$(pm path '${manager.pkg}' 2>/dev/null)\" ] || [ -x /data/adb/ksu/bin/ksud ] || [ -x /data/adb/ksud ]"),
+                        "[ -n \"$(pm path '${manager.pkg}' 2>/dev/null)\" ]"),
                     shizukuEnv(), "/"
                 ).waitFor()
                 if (ksudPreflight != 0) {
@@ -3287,6 +3294,7 @@ class MainActivity : ComponentActivity() {
                     ExploitKind.CVE66127 -> arrayOf("$nativeDir/libk66127.so", "run")
                     ExploitKind.CVE61157 -> arrayOf("$nativeDir/libk61157.so", "run")
                     ExploitKind.WACOM61821 -> arrayOf("$nativeDir/libk61821w.so", "run")
+                    ExploitKind.WACOM61258 -> arrayOf("$nativeDir/libk61258w.so", "-p", "-s", "-k")
                     ExploitKind.UNSUPPORTED -> null
                 } ?: run {
                     withContext(Dispatchers.Main) {
@@ -3385,6 +3393,7 @@ class MainActivity : ComponentActivity() {
     private enum class ExploitKind(val fullLabel: String) {
         CVE61821("CVE-2026-98260-6.18"),
         WACOM61821("CVE-2026-99491-6.18"),
+        WACOM61258("CVE-2026-99491-6.12"),
         CVE61269("CVE-2026-98260-6.12.69"),
         CVE61238("CVE-2026-98260-6.12.38"),
         CVE61258("CVE-2026-98260-6.12.58"),

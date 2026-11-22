@@ -45,6 +45,7 @@ object JailbreakCore {
         "6.12.58-android16-6-g690108013dcc-abogki576129896-4k" to "CVE61258",
         "6.12.58-android16-6-g7dd0640b94c9-abogki583693127-4k" to "CVE61258",
         "6.12.81-android16-6-gc3e244f20fca-abogki576505657-4k" to "CVE61258",
+        "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k" to "WACOM61258",
         "6.1.157-android14-11-o-ga05da223fb30" to "CVE61157",
         "6.1.157-android14-11-g0baf70f2581d-ab15659624" to "CVE61157"
     )
@@ -58,6 +59,7 @@ object JailbreakCore {
         "6.12.58-android16-6-g690108013dcc-abogki576129896-4k",
         "6.12.58-android16-6-g7dd0640b94c9-abogki583693127-4k",
         "6.12.81-android16-6-gc3e244f20fca-abogki576505657-4k",
+        "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k",
         "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k",
         "6.18.21-android17-5-gcea11336439a-abogki554936751-4k"
     )
@@ -111,6 +113,7 @@ object JailbreakCore {
         "CVE66127" -> "$nativeDir/libk66127.so"
         "CVE61157" -> "$nativeDir/libk61157.so"
         "WACOM61821" -> "$nativeDir/libk61821w.so"
+        "WACOM61258" -> "$nativeDir/libk61258w.so"
         else -> null
     }
 
@@ -118,6 +121,7 @@ object JailbreakCore {
         kind == "CVE66127" ||
             release == "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k" ||
             release == "6.18.21-android17-5-gcea11336439a-abogki554936751-4k" ||
+            release == "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k" ||
             (kind == "CVE61258" &&
                 (release.contains("gdd6fd5c98918") ||
                     release.contains("g690108013dcc") ||
@@ -126,14 +130,14 @@ object JailbreakCore {
 
     fun supportsSusfs(kind: String, gate: Boolean): Boolean =
         !gate && kind != "CVE66118" && kind != "CVE66127" &&
-            kind != "WACOM61821" && kind != "UNSUPPORTED"
+            kind != "WACOM61821" && kind != "WACOM61258" && kind != "UNSUPPORTED"
 
     fun supportsUniversal(kind: String): Boolean =
         kind == "CVE61821" || kind == "CVE61269" || kind == "CVE61238" ||
             kind == "CVE61258" || kind == "CVE61223"
 
     fun supportsChaseRetry(kind: String, release: String): Boolean =
-        kind != "UNSUPPORTED" && kind != "WACOM61821" &&
+        kind != "UNSUPPORTED" && kind != "WACOM61821" && kind != "WACOM61258" &&
             !(kind == "CVE61821" && !isPlantCore61821(release))
 
     fun isVivoOemDevice(): Boolean =

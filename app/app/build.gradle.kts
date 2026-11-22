@@ -133,6 +133,7 @@ android {
             keepDebugSymbols.add("**/libk66127.so")
             keepDebugSymbols.add("**/libk61157.so")
             keepDebugSymbols.add("**/libk61821w.so")
+            keepDebugSymbols.add("**/libk61258w.so")
             keepDebugSymbols.add("**/libsusfs_guard_lkm.so")
             keepDebugSymbols.add("**/libsusfs_guard_lkm_612.so")
             keepDebugSymbols.add("**/libhybridmount.so")
