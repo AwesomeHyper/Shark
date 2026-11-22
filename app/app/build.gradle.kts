@@ -13,7 +13,7 @@ val keystoreProps = Properties().apply {
 val vivoIqoo = (findProperty("sharkVivo") ?: "false").toString().toBoolean()
 /* vivo's 6.18.21 (PD2606) chain can also be dropped on its own; build the
  * "full minus PD2606" package with -PsharkVivo=true -PsharkVivo61821=false. */
-val vivo61821 = (findProperty("sharkVivo61821") ?: "true").toString().toBoolean()
+val vivo61821 = (findProperty("sharkVivo61821") ?: "false").toString().toBoolean()
 
 plugins {
     id("com.android.application")
@@ -33,8 +33,8 @@ android {
         applicationId = "com.shark.kty"
         minSdk = 33
         targetSdk = 37
-        versionCode = 102
-        versionName = "2.5.1"
+        versionCode = 116
+        versionName = "2.6.13"
         ndk {
             abiFilters.add("arm64-v8a")
         }
@@ -131,6 +131,8 @@ android {
             keepDebugSymbols.add("**/libk61238.so")
             keepDebugSymbols.add("**/libk66118.so")
             keepDebugSymbols.add("**/libk66127.so")
+            keepDebugSymbols.add("**/libk61157.so")
+            keepDebugSymbols.add("**/libk61821w.so")
             keepDebugSymbols.add("**/libsusfs_guard_lkm.so")
             keepDebugSymbols.add("**/libsusfs_guard_lkm_612.so")
             keepDebugSymbols.add("**/libhybridmount.so")
