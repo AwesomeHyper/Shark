@@ -70,7 +70,9 @@ object JailbreakCore {
     )
 
     fun kindFor(release: String): String? {
-        if (!BuildConfig.VIVO_IQOO_SUPPORT && release in VIVO_IQOO_RELEASES)
+        if (!BuildConfig.VIVO_IQOO_SUPPORT && release in VIVO_IQOO_RELEASES &&
+            !(BuildConfig.WACOM61258_SUPPORT && release ==
+                "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k"))
             return null
         if (!BuildConfig.VIVO_61821_SUPPORT && release in VIVO_61821_RELEASES)
             return null

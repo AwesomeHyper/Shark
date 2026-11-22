@@ -14,6 +14,9 @@ val vivoIqoo = (findProperty("sharkVivo") ?: "false").toString().toBoolean()
 /* vivo's 6.18.21 (PD2606) chain can also be dropped on its own; build the
  * "full minus PD2606" package with -PsharkVivo=true -PsharkVivo61821=false. */
 val vivo61821 = (findProperty("sharkVivo61821") ?: "false").toString().toBoolean()
+/* Keep the iQOO 15 (gdf8d34) 99491 chain in an otherwise non-vivo build:
+ * -PsharkWacom61258=true. */
+val wacom61258 = (findProperty("sharkWacom61258") ?: "false").toString().toBoolean()
 
 plugins {
     id("com.android.application")
@@ -45,6 +48,7 @@ android {
         }
         buildConfigField("boolean", "VIVO_IQOO_SUPPORT", vivoIqoo.toString())
         buildConfigField("boolean", "VIVO_61821_SUPPORT", vivo61821.toString())
+        buildConfigField("boolean", "WACOM61258_SUPPORT", (vivoIqoo || wacom61258).toString())
     }
     buildFeatures {
         compose = true
@@ -114,9 +118,10 @@ android {
                     "lib/arm64-v8a/libk61223.so",
                     "lib/arm64-v8a/libk66127.so",
                     "lib/arm64-v8a/libk61258.so",
-                    "lib/arm64-v8a/libk61821p.so",
-                    "lib/arm64-v8a/libk61258w.so"
+                    "lib/arm64-v8a/libk61821p.so"
                 )
+                if (!wacom61258)
+                    excludes += "lib/arm64-v8a/libk61258w.so"
             } else {
                 excludes += "lib/arm64-v8a/libk61258x.so"
                 if (vivo61821)
