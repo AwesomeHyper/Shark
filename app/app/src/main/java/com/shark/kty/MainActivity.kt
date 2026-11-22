@@ -70,6 +70,7 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Copyright
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
@@ -286,6 +287,7 @@ class MainActivity : ComponentActivity() {
     private var antiRootGuard by mutableStateOf(true)
     private var softRebootAfter by mutableStateOf(false)
     private var softRebootDelayMin by mutableStateOf(0)
+    private var cleanModulesAfter by mutableStateOf(false)
     private var softRebootJob: Job? = null
     private val softRebootDelays = listOf(0, 1, 2, 3)
     private var unloadGuard by mutableStateOf(true)
@@ -694,6 +696,7 @@ class MainActivity : ComponentActivity() {
         antiRootGuard = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("antiroot_guard", true)
         softRebootAfter = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("soft_reboot_after", false)
         softRebootDelayMin = getSharedPreferences("pyb110", MODE_PRIVATE).getInt("soft_reboot_delay_min", 0)
+        cleanModulesAfter = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("clean_modules_after", false)
         unloadGuard = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("unload_guard", true)
         susfsSupport = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("susfs_support", false)
         vfsSupport = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("vfs_support", false)
@@ -702,9 +705,12 @@ class MainActivity : ComponentActivity() {
         val savedManager = getSharedPreferences("pyb110", MODE_PRIVATE).getString("manager", null)
         manager = runCatching { ManagerKind.valueOf(savedManager ?: "") }.getOrDefault(ManagerKind.KERNELSU)
         kernelVersion = runCatching { android.system.Os.uname().release }.getOrDefault("未知")
-        exploit = JailbreakCore.kindFor(kernelVersion)?.let {
+        val defaultExploit = JailbreakCore.kindFor(kernelVersion)?.let {
             runCatching { ExploitKind.valueOf(it) }.getOrNull()
         } ?: ExploitKind.UNSUPPORTED
+        val savedExploit = getSharedPreferences("pyb110", MODE_PRIVATE).getString("exploit_method", null)
+        exploit = runCatching { ExploitKind.valueOf(savedExploit ?: "") }.getOrNull()
+            ?.takeIf { it in exploitChoices() } ?: defaultExploit
         chaseRetry = getSharedPreferences("pyb110", MODE_PRIVATE)
             .getBoolean("chase_retry", defaultChaseRetry())
         autoJailbreak = getSharedPreferences("pyb110", MODE_PRIVATE)
@@ -1683,7 +1689,9 @@ class MainActivity : ComponentActivity() {
             item {
                 InfoCard(
                     kernelVersion = kernelVersion,
-                    exploitLabel = exploit.fullLabel,
+                    exploit = exploit,
+                    exploitChoices = exploitChoices(),
+                    onSelectExploit = { selectExploit(it) },
                     deviceModel = deviceModel,
                     fingerprint = Build.FINGERPRINT,
                     selinux = selinuxText
@@ -1934,7 +1942,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun InfoCard(
         kernelVersion: String,
-        exploitLabel: String,
+        exploit: ExploitKind,
+        exploitChoices: List<ExploitKind>,
+        onSelectExploit: (ExploitKind) -> Unit,
         deviceModel: String,
         fingerprint: String,
         selinux: String
@@ -1943,7 +1953,18 @@ class MainActivity : ComponentActivity() {
         Group {
             SettingItem(Icons.Filled.DeveloperBoard, "内核版本", summary = kernelVersion)
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
-            SettingItem(Icons.Filled.BugReport, "漏洞利用方式", summary = exploitLabel)
+            if (exploitChoices.size > 1) {
+                DropdownItem(
+                    icon = Icons.Filled.BugReport,
+                    title = "漏洞利用方式",
+                    values = exploitChoices,
+                    selected = exploit,
+                    label = { it.fullLabel },
+                    onSelect = onSelectExploit
+                )
+            } else {
+                SettingItem(Icons.Filled.BugReport, "漏洞利用方式", summary = exploit.fullLabel)
+            }
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(Icons.Filled.Smartphone, "设备型号", summary = deviceModel)
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
@@ -2007,6 +2028,13 @@ class MainActivity : ComponentActivity() {
                                 onSelect = { updateSoftRebootDelay(it) }
                             )
                         }
+                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        SettingSwitchItem(
+                            icon = Icons.Filled.DeleteSweep,
+                            title = "越狱后清理模块目录",
+                            checked = cleanModulesAfter,
+                            onCheckedChange = { updateCleanModules(it) }
+                        )
                         if (!BuildConfig.LITE && showsOplusOnlyOptions()) {
                             Divider(startIndent = itemDividerIndent(), color = colors.divider)
                             SettingSwitchItem(
@@ -2942,6 +2970,12 @@ class MainActivity : ComponentActivity() {
         addLog("Soft reboot after jailbreak: ${if (value) "on" else "off"}")
     }
 
+    private fun updateCleanModules(value: Boolean) {
+        cleanModulesAfter = value
+        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("clean_modules_after", value).apply()
+        addLog("Clean module dirs after jailbreak: ${if (value) "on" else "off"}")
+    }
+
     private fun updateSoftRebootDelay(minutes: Int) {
         softRebootDelayMin = minutes
         getSharedPreferences("pyb110", MODE_PRIVATE).edit().putInt("soft_reboot_delay_min", minutes).apply()
@@ -3020,6 +3054,19 @@ class MainActivity : ComponentActivity() {
             if (runCatching { startActivity(intent); true }.getOrDefault(false)) return true
         }
         return false
+    }
+
+    private fun exploitChoices(): List<ExploitKind> =
+        JailbreakCore.methodsFor(kernelVersion).mapNotNull { name ->
+            runCatching { ExploitKind.valueOf(name) }.getOrNull()
+        }
+
+    private fun selectExploit(kind: ExploitKind) {
+        exploit = kind
+        getSharedPreferences("pyb110", MODE_PRIVATE).edit()
+            .putString("exploit_method", kind.name)
+            .apply()
+        addLog("Exploit method selected: ${kind.fullLabel}")
     }
 
     private fun selectManager(kind: ManagerKind) {
@@ -3148,6 +3195,22 @@ class MainActivity : ComponentActivity() {
         "HOME=/"
     )
 
+    /** Remove leftover KernelSU/Magisk module trees once the runner is live. */
+    private fun cleanModuleDirs() {
+        val script =
+            "K=\$(pm path '${manager.pkg}' 2>/dev/null | head -n1 | sed 's/^package://'); " +
+                "K=\${K%/base.apk}/lib/arm64/libksud.so; " +
+                "[ -x \"\$K\" ] || K=/data/adb/ksu/bin/ksud; " +
+                "[ -x \"\$K\" ] || K=/data/adb/ksud; " +
+                "printf 'find /data/adb/modules /data/adb/modules_update " +
+                "/data/adb/modules_updates -mindepth 1 -maxdepth 1 " +
+                "-exec rm -rf {} + 2>/dev/null\\n' | \"\$K\" debug su"
+        val rc = runCatching {
+            PrivService.newProcess(arrayOf("sh", "-c", script), shizukuEnv(), "/").waitFor()
+        }.getOrDefault(-1)
+        addLog("Module dirs cleanup rc=$rc")
+    }
+
     private fun launchManager() {
         val intent = packageManager.getLaunchIntentForPackage(manager.pkg)
         if (intent == null) {
@@ -3222,6 +3285,8 @@ class MainActivity : ComponentActivity() {
                     ExploitKind.CVE61223 -> arrayOf("$nativeDir/libk61223.so", "run")
                     ExploitKind.CVE66118 -> arrayOf("$nativeDir/libk66118.so", "run")
                     ExploitKind.CVE66127 -> arrayOf("$nativeDir/libk66127.so", "run")
+                    ExploitKind.CVE61157 -> arrayOf("$nativeDir/libk61157.so", "run")
+                    ExploitKind.WACOM61821 -> arrayOf("$nativeDir/libk61821w.so", "run")
                     ExploitKind.UNSUPPORTED -> null
                 } ?: run {
                     withContext(Dispatchers.Main) {
@@ -3247,6 +3312,9 @@ class MainActivity : ComponentActivity() {
                     withContext(Dispatchers.IO) {
                         Bootstrap.ensurePrivileges(applicationContext) { addLog(it) }
                     }
+                }
+                if (rc == 0 && active && cleanModulesAfter) {
+                    cleanModuleDirs()
                 }
                 if (rc == 0 && active && !softReboot) {
                     withContext(Dispatchers.Main) { launchManager() }
@@ -3316,12 +3384,14 @@ class MainActivity : ComponentActivity() {
 
     private enum class ExploitKind(val fullLabel: String) {
         CVE61821("CVE-2026-98260-6.18"),
+        WACOM61821("CVE-2026-99491-6.18"),
         CVE61269("CVE-2026-98260-6.12.69"),
         CVE61238("CVE-2026-98260-6.12.38"),
         CVE61258("CVE-2026-98260-6.12.58"),
         CVE61223("CVE-2026-98260-vivo-6.12.23"),
         CVE66118("CVE-2026-98260-6.6.118"),
         CVE66127("CVE-2026-98260-vivo-6.6.127"),
+        CVE61157("CVE-2026-98260-6.1.157"),
         UNSUPPORTED("当前机型不支持")
     }
 

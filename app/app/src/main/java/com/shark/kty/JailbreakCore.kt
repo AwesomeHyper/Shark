@@ -25,12 +25,14 @@ object JailbreakCore {
         "6.18.21-android17-5-g284297031c53-abogki555938958-4k" to "CVE61821",
         "6.18.21-android17-5-g284297031c53-abogki553682993-4k" to "CVE61821",
         "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k" to "CVE61821",
+        "6.18.21-android17-5-gcea11336439a-abogki554936751-4k" to "CVE61821",
         "6.18.21-android17-5-g1d099fcb35e0-abogki540753930-4k" to "CVE61821",
         "6.18.21-android17-5-g805aa6adea19-abogki576585092-4k" to "CVE61821",
         "6.18.21-android17-5-g805aa6adea19-abogki565292102-4k" to "CVE61821",
         "6.12.69-android16-6-g242e1a07f878-ab15865446-4k" to "CVE61269",
         "6.12.69-android16-6-g5fd39602326e-ab16372235-4k" to "CVE61269",
         "6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k" to "CVE61269",
+        "6.12.69-android16-6-g43b5ab7e247d-abogki561813157-4k" to "CVE61269",
         "6.12.38-android16-5-g844001fb8721-ab14552068-4k" to "CVE61238",
         "6.12.58-android16-6-g7704a1ae279b-ab15213644-4k" to "CVE61258",
         "6.12.58-android16-6-g0a092cc0037a-abogki521987229-4k" to "CVE61258",
@@ -40,7 +42,11 @@ object JailbreakCore {
         "6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k" to "CVE66118",
         "6.6.118-android15-8-gb1422e39c313-abogki552867473-4k" to "CVE66118",
         "6.6.127-android15-8-gd489d4ad2a70-abogki567717946-4k" to "CVE66127",
-        "6.12.58-android16-6-g690108013dcc-abogki576129896-4k" to "CVE61258"
+        "6.12.58-android16-6-g690108013dcc-abogki576129896-4k" to "CVE61258",
+        "6.12.58-android16-6-g7dd0640b94c9-abogki583693127-4k" to "CVE61258",
+        "6.12.81-android16-6-gc3e244f20fca-abogki576505657-4k" to "CVE61258",
+        "6.1.157-android14-11-o-ga05da223fb30" to "CVE61157",
+        "6.1.157-android14-11-g0baf70f2581d-ab15659624" to "CVE61157"
     )
 
     /* Devices whose support is only shipped in the full (vivo) build. */
@@ -50,24 +56,42 @@ object JailbreakCore {
         "6.12.58-android16-6-g0a092cc0037a-abogki521987229-4k",
         "6.12.58-android16-6-gdd6fd5c98918-abogki543627742-4k",
         "6.12.58-android16-6-g690108013dcc-abogki576129896-4k",
-        "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k"
+        "6.12.58-android16-6-g7dd0640b94c9-abogki583693127-4k",
+        "6.12.81-android16-6-gc3e244f20fca-abogki576505657-4k",
+        "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k",
+        "6.18.21-android17-5-gcea11336439a-abogki554936751-4k"
     )
 
-    private const val PD2606_RELEASE =
-        "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k"
+    private val VIVO_61821_RELEASES = setOf(
+        "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k",
+        "6.18.21-android17-5-gcea11336439a-abogki554936751-4k"
+    )
 
     fun kindFor(release: String): String? {
         if (!BuildConfig.VIVO_IQOO_SUPPORT && release in VIVO_IQOO_RELEASES)
             return null
-        if (!BuildConfig.VIVO_61821_SUPPORT && release == PD2606_RELEASE)
+        if (!BuildConfig.VIVO_61821_SUPPORT && release in VIVO_61821_RELEASES)
             return null
         return PROFILE_BY_RELEASE[release]
+    }
+
+    /* Releases that carry more than one selectable exploit chain.  The first
+     * entry is the default (kept in PROFILE_BY_RELEASE). */
+    private val EXTRA_METHODS: Map<String, List<String>> = mapOf(
+        "6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k" to
+            listOf("CVE61821", "WACOM61821")
+    )
+
+    fun methodsFor(release: String): List<String> {
+        val primary = kindFor(release) ?: return emptyList()
+        return EXTRA_METHODS[release] ?: listOf(primary)
     }
 
     fun isPlantCore61821(release: String): Boolean =
         release == "6.18.21-android17-5-g284297031c53-abogki555938958-4k" ||
             release == "6.18.21-android17-5-g284297031c53-abogki553682993-4k" ||
             release == "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k" ||
+            release == "6.18.21-android17-5-gcea11336439a-abogki554936751-4k" ||
             release == "6.18.21-android17-5-g1d099fcb35e0-abogki540753930-4k" ||
             release == "6.18.21-android17-5-g805aa6adea19-abogki576585092-4k" ||
             release == "6.18.21-android17-5-g805aa6adea19-abogki565292102-4k"
@@ -85,24 +109,32 @@ object JailbreakCore {
         "CVE61223" -> "$nativeDir/libk61223.so"
         "CVE66118" -> "$nativeDir/libk66118.so"
         "CVE66127" -> "$nativeDir/libk66127.so"
+        "CVE61157" -> "$nativeDir/libk61157.so"
+        "WACOM61821" -> "$nativeDir/libk61821w.so"
         else -> null
     }
 
     fun isGateKernel(kind: String, release: String): Boolean =
         kind == "CVE66127" ||
             release == "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k" ||
+            release == "6.18.21-android17-5-gcea11336439a-abogki554936751-4k" ||
             (kind == "CVE61258" &&
-                (release.contains("gdd6fd5c98918") || release.contains("g690108013dcc")))
+                (release.contains("gdd6fd5c98918") ||
+                    release.contains("g690108013dcc") ||
+                    release.contains("g7dd0640b94c9") ||
+                    release.contains("gc3e244f20fca")))
 
     fun supportsSusfs(kind: String, gate: Boolean): Boolean =
-        !gate && kind != "CVE66118" && kind != "CVE66127" && kind != "UNSUPPORTED"
+        !gate && kind != "CVE66118" && kind != "CVE66127" &&
+            kind != "WACOM61821" && kind != "UNSUPPORTED"
 
     fun supportsUniversal(kind: String): Boolean =
         kind == "CVE61821" || kind == "CVE61269" || kind == "CVE61238" ||
             kind == "CVE61258" || kind == "CVE61223"
 
     fun supportsChaseRetry(kind: String, release: String): Boolean =
-        kind != "UNSUPPORTED" && !(kind == "CVE61821" && !isPlantCore61821(release))
+        kind != "UNSUPPORTED" && kind != "WACOM61821" &&
+            !(kind == "CVE61821" && !isPlantCore61821(release))
 
     fun isVivoOemDevice(): Boolean =
         Build.MANUFACTURER.equals("vivo", ignoreCase = true) ||
