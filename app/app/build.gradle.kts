@@ -14,9 +14,10 @@ val vivoIqoo = (findProperty("sharkVivo") ?: "false").toString().toBoolean()
 /* vivo's 6.18.21 (PD2606) chain can also be dropped on its own; build the
  * "full minus PD2606" package with -PsharkVivo=true -PsharkVivo61821=false. */
 val vivo61821 = (findProperty("sharkVivo61821") ?: "false").toString().toBoolean()
-/* Keep the iQOO 15 (gdf8d34) 99491 chain in an otherwise non-vivo build:
- * -PsharkWacom61258=true. */
-val wacom61258 = (findProperty("sharkWacom61258") ?: "false").toString().toBoolean()
+/* The 99491 wacom chains are local-only: public packages keep them out.
+ * -PsharkWacom=true ships both, -PsharkWacom61258=true only the iQOO 15 one. */
+val wacom = (findProperty("sharkWacom") ?: "false").toString().toBoolean()
+val wacom61258 = wacom || (findProperty("sharkWacom61258") ?: "false").toString().toBoolean()
 
 plugins {
     id("com.android.application")
@@ -48,6 +49,7 @@ android {
         }
         buildConfigField("boolean", "VIVO_IQOO_SUPPORT", vivoIqoo.toString())
         buildConfigField("boolean", "VIVO_61821_SUPPORT", vivo61821.toString())
+        buildConfigField("boolean", "WACOM61821_SUPPORT", wacom.toString())
         buildConfigField("boolean", "WACOM61258_SUPPORT", (vivoIqoo || wacom61258).toString())
     }
     buildFeatures {
@@ -129,6 +131,8 @@ android {
                 else
                     excludes += "lib/arm64-v8a/libk61821p.so"
             }
+            if (!wacom)
+                excludes += "lib/arm64-v8a/libk61821w.so"
             keepDebugSymbols.add("**/libk61821.so")
             keepDebugSymbols.add("**/libksud_universal.so")
             keepDebugSymbols.add("**/libk61269.so")

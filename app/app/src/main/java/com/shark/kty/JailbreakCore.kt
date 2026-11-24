@@ -88,7 +88,14 @@ object JailbreakCore {
 
     fun methodsFor(release: String): List<String> {
         val primary = kindFor(release) ?: return emptyList()
-        return EXTRA_METHODS[release] ?: listOf(primary)
+        val methods = EXTRA_METHODS[release] ?: return listOf(primary)
+        return methods.filter {
+            when (it) {
+                "WACOM61821" -> BuildConfig.WACOM61821_SUPPORT
+                "WACOM61258" -> BuildConfig.WACOM61258_SUPPORT
+                else -> true
+            }
+        }
     }
 
     fun isPlantCore61821(release: String): Boolean =
