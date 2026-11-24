@@ -46,4 +46,7 @@ OPPO / OnePlus / realme 上，Lite 默认在越狱后：
 
 - 仅支持信息卡中列出的内核版本；不受支持的机型不会启动越狱。
 - 越狱过程会停泊僵尸进程，**不要 kill -9**；异常时重启手机。
+- 提示 `EXIT=13`（`page event ids not found` / `votes=0`）时，关闭开发者选项中的系统跟踪后重启，再立即运行。
+- 运行后内存占用升高：探测阶段会临时扩大 ftrace 缓冲区，异常退出时可能残留；root shell 执行 `echo 0 > /sys/kernel/tracing/tracing_on`、`echo 1 > /sys/kernel/tracing/buffer_size_kb` 还原，重启也会恢复。
+- 同一内核下管理器加载失败时可尝试 KernelSU-Next（v3.4.2 已验证）。
 - 解锁与越狱有风险，请自行备份数据。

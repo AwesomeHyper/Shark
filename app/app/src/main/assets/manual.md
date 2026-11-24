@@ -46,6 +46,9 @@ Shark 通过 Stellar 或 Shizuku 以 shell 身份驱动设备端 98260 exploit�
 | `STALE_PLANT` | 上一轮 plant 仍在运行；等它转成 holder 后重试。 |
 | `PLANT_FAIL` | plant 会保留 holder 并退出，同一 boot 可直接重试。 |
 | `LATE_LOAD_FAIL` | 模块未在限定时间内出现；查看日志里的 ksud 输出，确认管理器版本匹配后直接重试。 |
+| `EXIT=13`（`page event ids not found` / `votes=0`） | 关闭开发者选项中的系统跟踪（“录制跟踪记录”“跟踪可调试应用”等）后重启，再立即运行。 |
+| 运行后内存占用持续升高 | 探测阶段会临时开启/扩大 ftrace 缓冲区，异常退出时可能残留；root shell 执行 `echo 0 > /sys/kernel/tracing/tracing_on`、`echo 1 > /sys/kernel/tracing/buffer_size_kb` 还原，重启也会恢复。 |
+| 同一内核下管理器加载失败 | 原版 KernelSU 失败时可换 KernelSU-Next（v3.4.2 已验证），与 `EXIT=13` 无直接关系。 |
 | 内核崩溃/重启 | 属 98260 竞态固有风险，重启后再跑。 |
 
 ## 运行方式
