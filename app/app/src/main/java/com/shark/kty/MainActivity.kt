@@ -3294,6 +3294,7 @@ class MainActivity : ComponentActivity() {
                     ExploitKind.CVE66127 -> arrayOf("$nativeDir/libk66127.so", "run")
                     ExploitKind.CVE61157 -> arrayOf("$nativeDir/libk61157.so", "run")
                     ExploitKind.WACOM61821 -> arrayOf("$nativeDir/libk61821w.so", "run")
+                    ExploitKind.WACOM61821R -> arrayOf("$nativeDir/libk61821r.so", "run")
                     ExploitKind.WACOM61258 -> arrayOf("$nativeDir/libk61258w.so", "-p", "-s", "-k")
                     ExploitKind.UNSUPPORTED -> null
                 } ?: run {
@@ -3393,6 +3394,7 @@ class MainActivity : ComponentActivity() {
     private enum class ExploitKind(val fullLabel: String) {
         CVE61821("CVE-2026-98260-6.18"),
         WACOM61821("CVE-2026-99491-6.18"),
+        WACOM61821R("CVE-2026-99491-6.18 real_cred"),
         WACOM61258("CVE-2026-99491-6.12"),
         CVE61269("CVE-2026-98260-6.12.69"),
         CVE61238("CVE-2026-98260-6.12.38"),

@@ -131,8 +131,10 @@ android {
                 else
                     excludes += "lib/arm64-v8a/libk61821p.so"
             }
-            if (!wacom)
+            if (!wacom) {
                 excludes += "lib/arm64-v8a/libk61821w.so"
+                excludes += "lib/arm64-v8a/libk61821r.so"
+            }
             keepDebugSymbols.add("**/libk61821.so")
             keepDebugSymbols.add("**/libksud_universal.so")
             keepDebugSymbols.add("**/libk61269.so")
@@ -143,6 +145,7 @@ android {
             keepDebugSymbols.add("**/libk66127.so")
             keepDebugSymbols.add("**/libk61157.so")
             keepDebugSymbols.add("**/libk61821w.so")
+            keepDebugSymbols.add("**/libk61821r.so")
             keepDebugSymbols.add("**/libk61258w.so")
             keepDebugSymbols.add("**/libsusfs_guard_lkm.so")
             keepDebugSymbols.add("**/libsusfs_guard_lkm_612.so")

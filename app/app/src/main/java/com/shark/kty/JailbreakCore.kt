@@ -83,7 +83,7 @@ object JailbreakCore {
      * entry is the default (kept in PROFILE_BY_RELEASE). */
     private val EXTRA_METHODS: Map<String, List<String>> = mapOf(
         "6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k" to
-            listOf("CVE61821", "WACOM61821")
+            listOf("CVE61821", "WACOM61821", "WACOM61821R")
     )
 
     fun methodsFor(release: String): List<String> {
@@ -91,7 +91,7 @@ object JailbreakCore {
         val methods = EXTRA_METHODS[release] ?: return listOf(primary)
         return methods.filter {
             when (it) {
-                "WACOM61821" -> BuildConfig.WACOM61821_SUPPORT
+                "WACOM61821", "WACOM61821R" -> BuildConfig.WACOM61821_SUPPORT
                 "WACOM61258" -> BuildConfig.WACOM61258_SUPPORT
                 else -> true
             }
@@ -122,6 +122,7 @@ object JailbreakCore {
         "CVE66127" -> "$nativeDir/libk66127.so"
         "CVE61157" -> "$nativeDir/libk61157.so"
         "WACOM61821" -> "$nativeDir/libk61821w.so"
+        "WACOM61821R" -> "$nativeDir/libk61821r.so"
         "WACOM61258" -> "$nativeDir/libk61258w.so"
         else -> null
     }
@@ -139,14 +140,16 @@ object JailbreakCore {
 
     fun supportsSusfs(kind: String, gate: Boolean): Boolean =
         !gate && kind != "CVE66118" && kind != "CVE66127" &&
-            kind != "WACOM61821" && kind != "WACOM61258" && kind != "UNSUPPORTED"
+            kind != "WACOM61821" && kind != "WACOM61821R" &&
+            kind != "WACOM61258" && kind != "UNSUPPORTED"
 
     fun supportsUniversal(kind: String): Boolean =
         kind == "CVE61821" || kind == "CVE61269" || kind == "CVE61238" ||
             kind == "CVE61258" || kind == "CVE61223"
 
     fun supportsChaseRetry(kind: String, release: String): Boolean =
-        kind != "UNSUPPORTED" && kind != "WACOM61821" && kind != "WACOM61258" &&
+        kind != "UNSUPPORTED" && kind != "WACOM61821" &&
+            kind != "WACOM61821R" && kind != "WACOM61258" &&
             !(kind == "CVE61821" && !isPlantCore61821(release))
 
     fun isVivoOemDevice(): Boolean =
