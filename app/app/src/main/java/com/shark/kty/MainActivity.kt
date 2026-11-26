@@ -2075,7 +2075,7 @@ class MainActivity : ComponentActivity() {
                             onCheckedChange = { updateSusfsSupport(it) }
                         )
                     }
-                    if (exploit == ExploitKind.CVE61821) {
+                    if (supportsVfs()) {
                         Divider(startIndent = itemDividerIndent(), color = colors.divider)
                         SettingSwitchItem(
                             icon = Icons.Filled.AccountTree,
@@ -3217,13 +3217,9 @@ class MainActivity : ComponentActivity() {
             addLog("Manager launch entry not found: ${manager.pkg}")
             return
         }
-        /* late-load: the manager only picks up the driver when its own
-           process starts fresh, so drop any running instance first. */
-        runCatching {
-            PrivService.newProcess(
-                arrayOf("am", "force-stop", manager.pkg), shizukuEnv(), "/"
-            ).waitFor()
-        }
+        /* ksud's late-load and the runner already restart the manager; just
+         * bring it up (or to the front) once, without force-stopping it and
+         * causing a second visible open/close cycle. */
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         runCatching { startActivity(intent) }
             .onFailure { addLog("Failed to open manager: $it") }
@@ -3392,17 +3388,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class ExploitKind(val fullLabel: String) {
-        CVE61821("CVE-2026-98260-6.18"),
-        WACOM61821("CVE-2026-99491-6.18"),
-        WACOM61821R("CVE-2026-99491-6.18 real_cred"),
-        WACOM61258("CVE-2026-99491-6.12"),
-        CVE61269("CVE-2026-98260-6.12.69"),
-        CVE61238("CVE-2026-98260-6.12.38"),
-        CVE61258("CVE-2026-98260-6.12.58"),
-        CVE61223("CVE-2026-98260-vivo-6.12.23"),
-        CVE66118("CVE-2026-98260-6.6.118"),
-        CVE66127("CVE-2026-98260-vivo-6.6.127"),
-        CVE61157("CVE-2026-98260-6.1.157"),
+        CVE61821("CVE-98260-6.18"),
+        WACOM61821("CVE-99491-6.18"),
+        WACOM61821R("CVE-99491-6.18 real_cred"),
+        WACOM61258("CVE-99491-6.12"),
+        CVE61269("CVE-98260-6.12.69"),
+        CVE61238("CVE-98260-6.12.38"),
+        CVE61258("CVE-98260-6.12.58"),
+        CVE61223("CVE-98260-vivo-6.12.23"),
+        CVE66118("CVE-98260-6.6.118"),
+        CVE66127("CVE-98260-vivo-6.6.127"),
+        CVE61157("CVE-98260-6.1.157"),
         UNSUPPORTED("当前机型不支持")
     }
 
@@ -3428,6 +3424,8 @@ class MainActivity : ComponentActivity() {
 
     private fun supportsSusfs(): Boolean =
         JailbreakCore.supportsSusfs(exploit.name, isGateKernel())
+
+    private fun supportsVfs(): Boolean = JailbreakCore.supportsVfs(exploit.name)
 
     private fun isPlantCore61821(): Boolean = JailbreakCore.isPlantCore61821(kernelVersion)
 

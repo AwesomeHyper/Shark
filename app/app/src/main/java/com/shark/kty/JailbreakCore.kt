@@ -140,12 +140,15 @@ object JailbreakCore {
 
     fun supportsSusfs(kind: String, gate: Boolean): Boolean =
         !gate && kind != "CVE66118" && kind != "CVE66127" &&
-            kind != "WACOM61821" && kind != "WACOM61821R" &&
             kind != "WACOM61258" && kind != "UNSUPPORTED"
 
     fun supportsUniversal(kind: String): Boolean =
         kind == "CVE61821" || kind == "CVE61269" || kind == "CVE61238" ||
             kind == "CVE61258" || kind == "CVE61223"
+
+    /** Hybrid Mount has a 6.18.21 build, so the wacom 6.18 chains get it too. */
+    fun supportsVfs(kind: String): Boolean =
+        kind == "CVE61821" || kind == "WACOM61821" || kind == "WACOM61821R"
 
     fun supportsChaseRetry(kind: String, release: String): Boolean =
         kind != "UNSUPPORTED" && kind != "WACOM61821" &&
