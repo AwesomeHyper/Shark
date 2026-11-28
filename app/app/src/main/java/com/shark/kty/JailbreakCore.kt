@@ -33,6 +33,7 @@ object JailbreakCore {
         "6.12.69-android16-6-g5fd39602326e-ab16372235-4k" to "CVE61269",
         "6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k" to "CVE61269",
         "6.12.69-android16-6-g43b5ab7e247d-abogki561813157-4k" to "CVE61269",
+        "6.12.69-android16-6-g0a1dc0413ec7-ab16271006-4k" to "CVE61269",
         "6.12.38-android16-5-g844001fb8721-ab14552068-4k" to "CVE61238",
         "6.12.58-android16-6-g7704a1ae279b-ab15213644-4k" to "CVE61258",
         "6.12.58-android16-6-g0a092cc0037a-abogki521987229-4k" to "CVE61258",

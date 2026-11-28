@@ -120,7 +120,9 @@ android {
                     "lib/arm64-v8a/libk61223.so",
                     "lib/arm64-v8a/libk66127.so",
                     "lib/arm64-v8a/libk61258.so",
-                    "lib/arm64-v8a/libk61821p.so"
+                    "lib/arm64-v8a/libk61258x.so",
+                    "lib/arm64-v8a/libk61821p.so",
+                    "lib/arm64-v8a/libk61821x.so"
                 )
                 if (!wacom61258)
                     excludes += "lib/arm64-v8a/libk61258w.so"
