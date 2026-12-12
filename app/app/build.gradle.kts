@@ -15,9 +15,12 @@ val vivoIqoo = (findProperty("sharkVivo") ?: "false").toString().toBoolean()
  * "full minus PD2606" package with -PsharkVivo=true -PsharkVivo61821=false. */
 val vivo61821 = (findProperty("sharkVivo61821") ?: "false").toString().toBoolean()
 /* The 99491 wacom chains are local-only: public packages keep them out.
- * -PsharkWacom=true ships both, -PsharkWacom61258=true only the iQOO 15 one. */
+ * -PsharkWacom=true ships the 6.18 chains, and the iQOO 15 6.12 chain
+ * follows unless -PsharkWacom61258=false; -PsharkWacom61258=true alone
+ * ships only that one. */
 val wacom = (findProperty("sharkWacom") ?: "false").toString().toBoolean()
-val wacom61258 = wacom || (findProperty("sharkWacom61258") ?: "false").toString().toBoolean()
+val wacom61258 = vivoIqoo ||
+    (findProperty("sharkWacom61258")?.toString()?.toBoolean() ?: wacom)
 
 plugins {
     id("com.android.application")
@@ -37,8 +40,8 @@ android {
         applicationId = "com.shark.kty"
         minSdk = 33
         targetSdk = 37
-        versionCode = 129
-        versionName = "2.6.26"
+        versionCode = 131
+        versionName = "2.6.28"
         ndk {
             abiFilters.add("arm64-v8a")
         }
@@ -120,9 +123,7 @@ android {
                     "lib/arm64-v8a/libk61223.so",
                     "lib/arm64-v8a/libk66127.so",
                     "lib/arm64-v8a/libk61258.so",
-                    "lib/arm64-v8a/libk61258x.so",
-                    "lib/arm64-v8a/libk61821p.so",
-                    "lib/arm64-v8a/libk61821x.so"
+                    "lib/arm64-v8a/libk61821p.so"
                 )
                 if (!wacom61258)
                     excludes += "lib/arm64-v8a/libk61258w.so"

@@ -22,6 +22,7 @@ object JailbreakCore {
     val PROFILE_BY_RELEASE: Map<String, String> = mapOf(
         "6.18.21-android17-5-gf957accaf563-ab15926176-4k" to "CVE61821",
         "6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k" to "CVE61821",
+        "6.18.21-android17-5-g5489049a8442-ab16881216-4k" to "WACOM61821R",
         "6.18.21-android17-5-g284297031c53-abogki555938958-4k" to "CVE61821",
         "6.18.21-android17-5-g284297031c53-abogki553682993-4k" to "CVE61821",
         "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k" to "CVE61821",
@@ -77,7 +78,13 @@ object JailbreakCore {
             return null
         if (!BuildConfig.VIVO_61821_SUPPORT && release in VIVO_61821_RELEASES)
             return null
-        return PROFILE_BY_RELEASE[release]
+        return when (val kind = PROFILE_BY_RELEASE[release]) {
+            "WACOM61821", "WACOM61821R" ->
+                if (BuildConfig.WACOM61821_SUPPORT) kind else null
+            "WACOM61258" ->
+                if (BuildConfig.WACOM61258_SUPPORT) kind else null
+            else -> kind
+        }
     }
 
     /* Releases that carry more than one selectable exploit chain.  The first
