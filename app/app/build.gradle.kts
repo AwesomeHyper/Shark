@@ -40,8 +40,8 @@ android {
         applicationId = "com.shark.kty"
         minSdk = 33
         targetSdk = 37
-        versionCode = 131
-        versionName = "2.6.28"
+        versionCode = 132
+        versionName = "2.6.29"
         ndk {
             abiFilters.add("arm64-v8a")
         }

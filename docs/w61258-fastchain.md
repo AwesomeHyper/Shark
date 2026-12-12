@@ -89,3 +89,33 @@ sym_ihe=0xffffffc080d38f54、sym_inject=0xffffffc080d34298（+slide）
   sepolicy 340-470ms、vr 250-350ms）
 - 剩余候选：agent gatescan 批读（~-150ms）、sepolicy 绕 ksud 直发 KSU ioctl
   （~-300ms，需验证 driver 权限）、vr 持 evdev 观察释放（引擎 evdev-close-watch，~-100ms）
+
+## 2026-12-12: KSU 晚载后全网断（packet/unlabeled 拒绌）
+
+症状：越狱完成后所有出站包被 SELinux 拒绝（QQ 发不出消息、Shark 联网失败），dmesg 刷
+`avc: denied { send/recv } ... tcontext=u:object_r:unlabeled:s0 tclass=packet`；重载策略前
+一切正常，重启（KSU 消失）即恢复。
+
+根因：ksud 的 `sepolicy patch` 每次都会重载策略，重载后原厂策略里让
+`<domain> -> unlabeled : packet { send recv }` 放行的规则丢失；内核 6.12
+`selinux_ip_postroute` 在 netpeer 模式下对这些流做 avc 检查，主体是 socket 域、客体是
+`unlabeled`，缺失 allow 即全量丢包（`selinux_secmark_enabled()` 由 policycap
+`always_check_network` 或 secmark 引用计数控制，现场两者皆 0，说明是 vivo 内核侧恒查
++ 策略缺 allow）。
+
+修法（已进 sepolicy 静态段，随 permissive 域并行下发）：
+```
+ksud sepolicy patch 'allow domain unlabeled packet send'
+ksud sepolicy patch 'allow domain unlabeled packet recv'
+ksud sepolicy patch 'allow kernel unlabeled packet send'
+ksud sepolicy patch 'allow kernel unlabeled packet recv'
+```
+注意 ksud 的规则语法是 `allow <src> <tgt> <class> <perm>`（class 独立 token，无冒号），
+一个语句只吃一个 perm（`send recv` 连写会被静默丢第二个）；`kernel` 不在 `domain`
+属性里需单列。
+
+验证（全新 boot、无 KSU、App 路径）：链路 module_live=1 后 `dmesg | grep tclass=packet`
+计 0，ping IP/DNS 全通，su 正常。
+
+runner .so 迭代不再全量 Gradle：`shark-work/tools/fastlane_so.py`
+（zip -0 换库 + zipalign + apksigner 用发布密钥重签，证书 sha256 与 binding pin 一致）。
