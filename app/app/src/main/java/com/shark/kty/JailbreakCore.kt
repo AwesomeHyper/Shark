@@ -35,6 +35,7 @@ object JailbreakCore {
         "6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k" to "CVE61269",
         "6.12.69-android16-6-g43b5ab7e247d-abogki561813157-4k" to "CVE61269",
         "6.12.69-android16-6-g0a1dc0413ec7-ab16271006-4k" to "CVE61269",
+        "6.12.69-android16-6-gb1d12d482d76-ab16966461-4k" to "WACOM61269R",
         "6.12.38-android16-5-g844001fb8721-ab14552068-4k" to "CVE61238",
         "6.12.58-android16-6-g7704a1ae279b-ab15213644-4k" to "CVE61258",
         "6.12.58-android16-6-g0a092cc0037a-abogki521987229-4k" to "CVE61258",
@@ -47,7 +48,7 @@ object JailbreakCore {
         "6.12.58-android16-6-g690108013dcc-abogki576129896-4k" to "CVE61258",
         "6.12.58-android16-6-g7dd0640b94c9-abogki583693127-4k" to "CVE61258",
         "6.12.81-android16-6-gc3e244f20fca-abogki576505657-4k" to "CVE61258",
-        "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k" to "WACOM61258",
+        "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k" to "WACOM61258X",
         "6.1.157-android14-11-o-ga05da223fb30" to "CVE61157",
         "6.1.157-android14-11-g0baf70f2581d-ab15659624" to "CVE61157"
     )
@@ -72,6 +73,7 @@ object JailbreakCore {
     )
 
     fun kindFor(release: String): String? {
+        if (BuildConfig.ONLY_61821 && release !in VIVO_61821_RELEASES) return null
         if (!BuildConfig.VIVO_IQOO_SUPPORT && release in VIVO_IQOO_RELEASES &&
             !(BuildConfig.WACOM61258_SUPPORT && release ==
                 "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k"))
@@ -79,9 +81,9 @@ object JailbreakCore {
         if (!BuildConfig.VIVO_61821_SUPPORT && release in VIVO_61821_RELEASES)
             return null
         return when (val kind = PROFILE_BY_RELEASE[release]) {
-            "WACOM61821", "WACOM61821R" ->
+            "WACOM61821", "WACOM61821R", "WACOM61269R" ->
                 if (BuildConfig.WACOM61821_SUPPORT) kind else null
-            "WACOM61258" ->
+            "WACOM61258", "WACOM61258X" ->
                 if (BuildConfig.WACOM61258_SUPPORT) kind else null
             else -> kind
         }
@@ -91,7 +93,9 @@ object JailbreakCore {
      * entry is the default (kept in PROFILE_BY_RELEASE). */
     private val EXTRA_METHODS: Map<String, List<String>> = mapOf(
         "6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k" to
-            listOf("CVE61821", "WACOM61821", "WACOM61821R")
+            listOf("CVE61821", "WACOM61821", "WACOM61821R"),
+        "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k" to
+            listOf("WACOM61258X", "WACOM61258")
     )
 
     fun methodsFor(release: String): List<String> {
@@ -100,7 +104,7 @@ object JailbreakCore {
         return methods.filter {
             when (it) {
                 "WACOM61821", "WACOM61821R" -> BuildConfig.WACOM61821_SUPPORT
-                "WACOM61258" -> BuildConfig.WACOM61258_SUPPORT
+                "WACOM61258", "WACOM61258X" -> BuildConfig.WACOM61258_SUPPORT
                 else -> true
             }
         }
@@ -131,7 +135,9 @@ object JailbreakCore {
         "CVE61157" -> "$nativeDir/libk61157.so"
         "WACOM61821" -> "$nativeDir/libk61821w.so"
         "WACOM61821R" -> "$nativeDir/libk61821r.so"
+        "WACOM61269R" -> "$nativeDir/libk61821r.so"
         "WACOM61258" -> "$nativeDir/libk61258w.so"
+        "WACOM61258X" -> "$nativeDir/libk61258WX.so"
         else -> null
     }
 
@@ -148,7 +154,8 @@ object JailbreakCore {
 
     fun supportsSusfs(kind: String, gate: Boolean): Boolean =
         !gate && kind != "CVE66118" && kind != "CVE66127" &&
-            kind != "WACOM61258" && kind != "UNSUPPORTED"
+            kind != "WACOM61258" && kind != "WACOM61258X" &&
+            kind != "WACOM61269R" && kind != "UNSUPPORTED"
 
     fun supportsUniversal(kind: String): Boolean =
         kind == "CVE61821" || kind == "CVE61269" || kind == "CVE61238" ||
@@ -161,6 +168,7 @@ object JailbreakCore {
     fun supportsChaseRetry(kind: String, release: String): Boolean =
         kind != "UNSUPPORTED" && kind != "WACOM61821" &&
             kind != "WACOM61821R" && kind != "WACOM61258" &&
+            kind != "WACOM61258X" && kind != "WACOM61269R" &&
             !(kind == "CVE61821" && !isPlantCore61821(release))
 
     fun isVivoOemDevice(): Boolean =
@@ -264,6 +272,12 @@ object JailbreakCore {
         val susfsActive = cfg.susfsSupport && supportsSusfs(cfg.kind, gate)
         val susfsKo =
             if (cfg.kind == "CVE61821") "libsusfs_guard_lkm.so" else "libsusfs_guard_lkm_612.so"
+        if (cfg.kind == "WACOM61258X" && cfg.managerKind != "DYNAMIC") {
+            /* The 99490 payload discovers the manager by itself; pin it to the
+             * user's choice through its own override (dynamic switching keeps
+             * auto-discovery). */
+            env += "CHAIN_MANAGER=${runtime.second}"
+        }
         env += "PYB110_SUSFS=${if (susfsActive) "1" else "0"}"
         env += "PYB110_VFS=${if (cfg.vfsSupport) "1" else "0"}"
         env += "PYB110_SUSFS_KO=$nativeDir/$susfsKo"

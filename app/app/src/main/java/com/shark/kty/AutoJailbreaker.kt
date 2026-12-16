@@ -108,7 +108,8 @@ object AutoJailbreaker {
                 lastLine = line
                 if (line.isNotBlank()) progress(line.take(90))
             }
-            val ok = runCatching { JailbreakCore.readDeviceState().first }.getOrDefault(false)
+            val ok = runCatching { JailbreakCore.readDeviceState().first }.getOrDefault(false) ||
+                (rc == 0 && kind == "WACOM61258X")
             val success = rc == 0 && ok
             HistoryStore.finish(success, rc, System.currentTimeMillis() - startedAt)
             if (success) {

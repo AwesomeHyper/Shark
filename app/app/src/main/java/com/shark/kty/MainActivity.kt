@@ -3291,7 +3291,9 @@ class MainActivity : ComponentActivity() {
                     ExploitKind.CVE61157 -> arrayOf("$nativeDir/libk61157.so", "run")
                     ExploitKind.WACOM61821 -> arrayOf("$nativeDir/libk61821w.so", "run")
                     ExploitKind.WACOM61821R -> arrayOf("$nativeDir/libk61821r.so", "run")
+                    ExploitKind.WACOM61269R -> arrayOf("$nativeDir/libk61821r.so", "run")
                     ExploitKind.WACOM61258 -> arrayOf("$nativeDir/libk61258w.so", "-p", "-s", "-k")
+                    ExploitKind.WACOM61258X -> arrayOf("$nativeDir/libk61258WX.so", "run")
                     ExploitKind.UNSUPPORTED -> null
                 } ?: run {
                     withContext(Dispatchers.Main) {
@@ -3306,7 +3308,11 @@ class MainActivity : ComponentActivity() {
                 val rc = runStreaming(cmd, nativeDir)
                 exit = rc
                 addLog("exploit exit=$rc")
-                val (active, se) = readDeviceState()
+                var (active, se) = readDeviceState()
+                /* The 99490 payload verifies "chain done kernelsu_live=true"
+                 * itself and returns 0 only then; the immediate probe can
+                 * race the manager restart, so trust the payload for it. */
+                if (rc == 0 && exploit == ExploitKind.WACOM61258X) active = true
                 success = rc == 0 && active
                 withContext(Dispatchers.Main) {
                     ksuActive = active
@@ -3391,7 +3397,9 @@ class MainActivity : ComponentActivity() {
         CVE61821("CVE-98260-6.18"),
         WACOM61821("CVE-99491-6.18"),
         WACOM61821R("CVE-99491-6.18 real_cred"),
+        WACOM61269R("CVE-99491-6.12 real_cred"),
         WACOM61258("CVE-99491-6.12"),
+        WACOM61258X("CVE-99490-6.12"),
         CVE61269("CVE-98260-6.12.69"),
         CVE61238("CVE-98260-6.12.38"),
         CVE61258("CVE-98260-6.12.58"),

@@ -19,6 +19,9 @@ val vivo61821 = (findProperty("sharkVivo61821") ?: "false").toString().toBoolean
  * follows unless -PsharkWacom61258=false; -PsharkWacom61258=true alone
  * ships only that one. */
 val wacom = (findProperty("sharkWacom") ?: "false").toString().toBoolean()
+/* Trim the support surface to vivo 6.18.21 only (kernels g3977/gcea):
+ * everything else answers "unsupported" and its payloads are dropped. */
+val only61821 = (findProperty("sharkOnly61821") ?: "false").toString().toBoolean()
 val wacom61258 = vivoIqoo ||
     (findProperty("sharkWacom61258")?.toString()?.toBoolean() ?: wacom)
 
@@ -40,8 +43,8 @@ android {
         applicationId = "com.shark.kty"
         minSdk = 33
         targetSdk = 37
-        versionCode = 132
-        versionName = "2.6.29"
+        versionCode = 137
+        versionName = "2.6.34"
         ndk {
             abiFilters.add("arm64-v8a")
         }
@@ -54,6 +57,7 @@ android {
         buildConfigField("boolean", "VIVO_61821_SUPPORT", vivo61821.toString())
         buildConfigField("boolean", "WACOM61821_SUPPORT", wacom.toString())
         buildConfigField("boolean", "WACOM61258_SUPPORT", (vivoIqoo || wacom61258).toString())
+        buildConfigField("boolean", "ONLY_61821", only61821.toString())
     }
     buildFeatures {
         compose = true
@@ -125,8 +129,10 @@ android {
                     "lib/arm64-v8a/libk61258.so",
                     "lib/arm64-v8a/libk61821p.so"
                 )
-                if (!wacom61258)
+                if (!wacom61258) {
                     excludes += "lib/arm64-v8a/libk61258w.so"
+                    excludes += "lib/arm64-v8a/libk61258WX.so"
+                }
             } else {
                 excludes += "lib/arm64-v8a/libk61258x.so"
                 if (vivo61821)
@@ -137,6 +143,24 @@ android {
             if (!wacom) {
                 excludes += "lib/arm64-v8a/libk61821w.so"
                 excludes += "lib/arm64-v8a/libk61821r.so"
+            }
+            if (only61821) {
+                excludes += setOf(
+                    "lib/arm64-v8a/libk61223.so",
+                    "lib/arm64-v8a/libk66127.so",
+                    "lib/arm64-v8a/libk61258.so",
+                    "lib/arm64-v8a/libk61258x.so",
+                    "lib/arm64-v8a/libk61258w.so",
+                    "lib/arm64-v8a/libk61258WX.so",
+                    "lib/arm64-v8a/libk61269.so",
+                    "lib/arm64-v8a/libk61238.so",
+                    "lib/arm64-v8a/libk66118.so",
+                    "lib/arm64-v8a/libk61157.so",
+                    "lib/arm64-v8a/libk61821.so",
+                    "lib/arm64-v8a/libk61821x.so",
+                    "lib/arm64-v8a/libk61821w.so",
+                    "lib/arm64-v8a/libk61821r.so"
+                )
             }
             keepDebugSymbols.add("**/libk61821.so")
             keepDebugSymbols.add("**/libksud_universal.so")
@@ -150,6 +174,7 @@ android {
             keepDebugSymbols.add("**/libk61821w.so")
             keepDebugSymbols.add("**/libk61821r.so")
             keepDebugSymbols.add("**/libk61258w.so")
+            keepDebugSymbols.add("**/libk61258WX.so")
             keepDebugSymbols.add("**/libsusfs_guard_lkm.so")
             keepDebugSymbols.add("**/libsusfs_guard_lkm_612.so")
             keepDebugSymbols.add("**/libhybridmount.so")
