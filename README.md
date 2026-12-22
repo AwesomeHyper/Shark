@@ -3,19 +3,20 @@
 <p align="center"><b>多机型 Android 一键临时 Root 与管理器切换工具</b></p>
 
 <p align="center">
-  <a href="https://github.com/Yunnijian/Shark-Releases/releases/tag/v2.4.1"><img src="docs/badges/release.svg" alt="Release"></a>
+  <a href="https://github.com/Yunnijian/Shark-Releases/releases/tag/v2.6.35"><img src="docs/badges/release.svg" alt="Release"></a>
   <a href="LICENSE"><img src="docs/badges/license.svg" alt="License"></a>
   <img src="docs/badges/android.svg" alt="Android">
   <img src="docs/badges/kotlin.svg" alt="Kotlin">
   <img src="docs/badges/compose.svg" alt="Compose">
   <img src="docs/badges/kernel.svg" alt="Kernel">
-  <a href="https://gitee.com/puci1/Shark/releases/tag/v2.4.1"><img src="docs/badges/gitee.svg" alt="Gitee"></a>
+  <a href="https://gitee.com/puci1/Shark/releases/tag/v2.6.35"><img src="docs/badges/gitee.svg" alt="Gitee"></a>
 </p>
 
-Shark 支持 OnePlus、OPPO、Realme、iQOO 等设备，不用解锁 BL，起手只需要
-adb shell；App 通过 Stellar 或 Shizuku 驱动设备端 exploit，拿到临时内核
-权限后按所选管理器加载 LKM，最终得到 KernelSU、KernelSU-Next、BakaSU、
-SukiSU Ultra 或 FinaSU 的 root 环境。
+Shark 支持 OnePlus、OPPO、Realme、iQOO、vivo 等设备，不用解锁 BL。完整版
+通过自托管 Shark Shell（无线 ADB 配对激活，另有有线 ADB 命令入口）驱动
+设备端 exploit；Lite 版通过 Stellar（优先）或 Shizuku 获取权限。拿到临时
+内核权限后按所选管理器加载 LKM，最终得到 KernelSU、KernelSU-Next、BakaSU、
+SukiSU Ultra、FinaSU、YukiSU 或 SukiSU Nova 的 root 环境。
 
 ## 界面
 
@@ -33,6 +34,10 @@ SukiSU Ultra 或 FinaSU 的 root 环境。
 </table>
 
 ## 支持范围
+
+以下为已知机型概览；精确支持列表以
+`JailbreakCore.kt` 中的完整 `uname -r` 匹配表为准（当前为 31 个内核构建、
+13 类 exploit 入口）。
 
 | 机型 | 系统 | 完整内核版本 |
 | --- | --- | --- |
@@ -65,32 +70,38 @@ SukiSU Ultra 或 FinaSU 的 root 环境。
 
 ## 支持的管理器
 
-KernelSU、KernelSU-Next、BakaSU、SukiSU Ultra、FinaSU 五家。
+KernelSU、KernelSU-Next、BakaSU、SukiSU Ultra、FinaSU、YukiSU、SukiSU Nova
+七家，另提供 `Dynamic Switching` 通用模式。
 
 管理器 APK 不随 Shark 分发，普通模式会直接使用已安装管理器 APK 里的
 `ksud`，所以**用哪家就先装哪家**。
 
 ## 能做什么
 
-- **一键临时 Root**：打开 App 后不需要手动选漏洞，它会根据 `uname -r`
-  自动匹配 6.18.21 / 6.12.69 / 6.12.38 / 6.12.58 / 6.12.23 / 6.6.118 / 6.6.127 七条链。点一次「一键越狱」即可完成提权、
-  `ksud late-load`、模块安装和管理器拉起；临时 Root 在重启后消失，下次
-  开机重新执行即可。
-- **五家管理器可选**：ROOT 管理器下拉直接选择 KernelSU、KernelSU-Next、
-  BakaSU、SukiSU Ultra 或 FinaSU。App 不绑定某一家；管理器 APK 需要自己
-  安装，普通模式会直接使用该 APK 里的 ksud 和 LKM。
+- **一键临时 Root**：打开 App 后不需要手动选漏洞，它会根据完整 `uname -r`
+  精确匹配内核构建并选择入口（6.18.21 / 6.12.81 / 6.12.69 / 6.12.58 /
+  6.12.38 / 6.12.23 / 6.6.127 / 6.6.118 / 6.1.157）。链路由
+  CVE-2026-98260（POSIX CPU timer UAF）与 CVE-2026-99491 / CVE-2026-99490
+  （Wacom HID UAF）组成，点一次「一键越狱」即可完成提权、`ksud late-load`
+  和管理器拉起；临时 Root 在重启后消失。
+- **七家管理器可选**：ROOT 管理器下拉直接选择目标管理器，App 不绑定某一家；
+  管理器 APK 需要自己安装，普通模式会直接使用该 APK 里的 `ksud` 和 LKM。
 - **管理器热切换**：支持 6.18 和 6.12。首次干净开机选择 `Dynamic Switching` 加载
   通用 KSU LKM（初始为 KernelSU），之后在拓展功能的「管理器热切换」里
   选目标管理器即可。切换会同步版本号、feature、私有 ioctl 和 primary
   manager，并自动重开目标管理器，不需要重启或重新越狱。
-- **拓展功能**：6.18 可加载 VFS provider；6.12 / V2505A 可加载 SUSFS；
-  另有反 root 弹窗抑制、越狱后软重启、卸载内核安全防护等开关。按需开启，
-  单项失败不会影响已经完成的 root。
+- **拓展功能**：6.18 可加载 VFS provider；6.18 / 6.12 线可加载 SUSFS；
+  另有反 root 弹窗抑制、越狱后软重启、卸载内核安全防护、越狱后清理模块目录等
+  开关。按需开启，单项失败不会影响已经完成的 root。
+- **完整版与 Lite**：完整版包含自托管 Shark Shell、无线/有线 ADB 激活、开机
+  自动越狱、无障碍自启动、Dynamic Switching 与 Droidspaces 模块下载；Lite
+  仅保留各内核 runner 与 Stellar/Shizuku 路径，不提供通用 loader、热切换、
+  自动越狱和 Droidspaces。
 - **日志与历史**：运行时日志实时滚动；每次越狱会保存一份完整日志到历史页，
   可查看、删除，左滑可导出分享，方便排查失败或留档。
 - **在线更新**：启动时检查 Gitee Releases，失败再回退 GitHub；发现新版本后
   应用内下载，校验 SHA-256 和 APK 签名后再交给系统安装器。
-- **Droidspaces 支持**：6.18 下可一键获取最新的 `droidspaces_lkm` 模块，
+- **Droidspaces 支持**：6.18.21 的 CVE-98260 入口可一键获取最新的 `droidspaces_lkm` 模块，
   保存到 `Download/Shark/`，之后到 KernelSU 管理器里刷入；App 不内置该模块。
 
 ## 两种 root 方式
@@ -116,8 +127,10 @@ LKM。这就是该管理器原生的 root 环境。
 
 ## 使用
 
-1. 安装要用的管理器 APK。想用 Dynamic Switching 的话，建议五家都装上。
-2. 启动 Stellar 或 Shizuku，授权 Shark。
+1. 安装要用的管理器 APK。想用 Dynamic Switching 的话，建议把目标管理器都装上。
+2. 完整版：在首页点「无线调试」完成配对激活（或按界面提示执行有线 ADB
+   激活命令），等待 Shark Shell 已连接；Lite 版：启动 Stellar（推荐）或
+   Shizuku，并授权 Shark。
 3. 在 ROOT 管理器下拉里选普通管理器或 `Dynamic Switching`。
 4. 按需打开拓展功能。
 5. 点「一键越狱」，等日志出现 `DONE`。
@@ -126,41 +139,45 @@ LKM。这就是该管理器原生的 root 环境。
 
 ## 项目框架
 
-Shark 由 Android App、设备端 exploit runner 和可选的内核模块组成。
+Shark 由 Android App（Full / Lite 两个 flavor）、设备端 exploit runner
+（C 与 Rust 两套入口）和可选的内核模块组成。
 
 ```text
 Shark/
 ├── app/                         Android App（Gradle 工程）
 │   ├── app/src/main/java/com/shark/kty/
 │   │   ├── MainActivity.kt      四个 tab、流程控制、管理器与拓展状态
+│   │   ├── JailbreakCore.kt     uname 映射、runner 选择、环境变量与能力判断
+│   │   ├── Privileged.kt        自托管 Shark Shell / Stellar / Shizuku 后端
+│   │   ├── AutoJailbreaker.kt   开机自动越狱流程
+│   │   ├── BootFlow.kt          boot 级重试与 panic 循环保护
 │   │   ├── UpdateChecker.kt     Gitee / GitHub 更新检查
 │   │   ├── HistoryStore.kt      日志落盘、历史记录
 │   │   └── DroidspacesModule.kt Droidspaces 模块下载
+│   ├── app/src/main/cpp/        无线 ADB 配对、starter、SELinux/cgroup
 │   ├── app/src/main/jniLibs/arm64-v8a/
-│   │   ├── libk61821.so         6.18.21 runner
-│   │   ├── libk61269.so         6.12.69 runner
-│   │   ├── libk61238.so         6.12.38 runner
-│   │   ├── libk61258.so         6.12.58 runner
-│   │   ├── libk61223.so         6.12.23 runner
-│   │   ├── libk66118.so         6.6.118 runner
-│   │   ├── libk66127.so         6.6.127 runner
-│   │   ├── libksud_universal.so 双 KMI 通用 loader
+│   │   ├── libk*.so             98260 各内核 runner 与 Wacom C 引擎
+│   │   ├── libk61258WX.so       99490 Wacom 预编译引擎（gdf8d34）
+│   │   ├── libksud_universal.so 双 KMI 通用 loader（仅完整版）
 │   │   ├── libsusfs_guard_lkm.so
 │   │   ├── libsusfs_guard_lkm_612.so
 │   │   └── libhybridmount.so
 │   ├── app/src/main/assets/     manual.md、licenses、赞赏码
 │   └── gradle/、keystore/
 ├── exploit/
-│   ├── rust-k61821/             6.18.21 Rust runner
-│   ├── rust-kplant/             6.12 / 6.6 Rust runner（feature 选 K 源文件）
-│   └── src/                     plant_core.inc + K<版本>_plant.c（每内核一份）
+│   ├── rust-k61821/             6.18.21 独立 Rust runner
+│   ├── rust-kplant/             多内核 Rust runner（feature 选 K 源文件）
+│   ├── rust-evlog/              诊断日志库
+│   ├── build-wacom.sh           6.18 Wacom 链（libk61821w / libk61821r）
+│   ├── build-w61258.sh          6.12.58 Wacom 持久链（libk61258w）
+│   └── src/                     plant_core.inc、K*_plant.c、W61258_*、W61821*_plant.c
 ├── lkm/
 │   ├── susfs4ksu-lkm/           SUSFS guard 源码
 │   ├── hybridmount/             VFS provider 源码
 │   └── susfs-tools/             SUSFS 规则工具
 ├── docs/screenshots/            README 截图
 ├── ports/v2505a/                V2505A 说明与验证记录
-├── ports/coloros-61269/         6.12.69 双 OTA 构建说明与恢复工具
+├── ports/coloros-61269/         6.12.69 多 OTA 构建说明与恢复工具
 ├── ports/pkj110-66118/          PKJ110 6.6.118 说明与验证记录
 ├── ports/pd2454-66127/          vivo 6.6.127 说明与验证记录
 ├── third_party/                 第三方许可与材料
@@ -170,13 +187,14 @@ Shark/
 
 **模块分工**
 
-- `app/`：Kotlin/Compose 界面、Shizuku/Stellar 调用、漏洞链选择、
+- `app/`：Kotlin/Compose 界面、Shark Shell/Stellar/Shizuku 调用、漏洞链选择、
   拓展开关、日志与在线更新。
 - `exploit/`：Rust 单入口 runner 和 C plant，负责提权、fake cred、
-  `ksud late-load` 与收尾。
+  `ksud late-load` 与收尾；Wacom 链由独立 C/Rust 引擎实现。
 - `lkm/`：SUSFS guard 和 Hybrid Mount VFS provider 的源码与构建脚本。
 - `ports/v2505a/`：V2505A 分支的说明、常量和验证记录。
-- `ports/pd2454-66127/`：vivo 6.6.127 分支的说明、常量和 OTA 提取工具。
+- `ports/coloros-61269/`、`ports/pkj110-66118/`、`ports/pd2454-66127/`：
+  各机型的内核常量、OTA 提取与验证记录。
 - `third_party/`：第三方许可全文与参考材料。
 
 **技术栈**
@@ -189,11 +207,28 @@ Shark/
 
 ## 自己编译
 
-App：
+App（Full / Lite 两个 flavor）：
 
 ```bash
 cd app
-./gradlew :app:assembleRelease
+./gradlew :app:assembleFullRelease
+./gradlew :app:assembleLiteRelease
+```
+
+打包开关（默认构建不带 vivo 与 Wacom 本地链）：
+
+```bash
+# 加入 vivo / iQOO 载荷（默认不含 PD2606 6.18.21）
+./gradlew :app:assembleFullRelease -PsharkVivo=true
+
+# 同时保留 PD2606 6.18.21
+./gradlew :app:assembleFullRelease -PsharkVivo=true -PsharkVivo61821=true
+
+# 加入 6.18 Wacom 链与 6.12.58 Wacom 链（后者可用 -PsharkWacom61258=false 关闭）
+./gradlew :app:assembleFullRelease -PsharkWacom=true
+
+# 只保留 vivo 6.18.21（g3977/gcea）支持面
+./gradlew :app:assembleFullRelease -PsharkVivo=true -PsharkVivo61821=true -PsharkOnly61821=true
 ```
 
 设备端 runner（每个内核一个 `libk<版本>.so`，自动装进 jniLibs）：
@@ -211,8 +246,10 @@ cargo build --release --target aarch64-linux-android \
     --no-default-features --features k66118
 ```
 
-可用的 feature：`k61269`、`k61238`、`k61258`、`k61223`、`k66118`；
-6.18.21 由 `rust-k61821` 单独构建。
+可用的 feature：`k61269`、`k61238`、`k61258`、`k61258x`、`k61223`、
+`k66118`、`k66127`、`k61821p`、`k61821x`、`k61157`；6.18.21 的独立入口由
+`rust-k61821` 构建，Wacom 链由 `exploit/build-wacom.sh` 与
+`exploit/build-w61258.sh` 构建。
 
 通用 KO 和双 KMI loader 在
 [KSU-Universal](https://github.com/Yunnijian/KSU-Universal) 里构建，
@@ -222,6 +259,9 @@ Shark 只内置编译好的 `libksud_universal.so`。
 
 - Dynamic Switching 第一次要干净开机；之后切换管理器不用重启。
 - 普通模式必须先装对应管理器 APK，ksud 不从 Shark 内置。
+- Wacom 的 99490 / 99491 链属于本地/显式开关范围，默认公共包不会全部包含；
+  特别是 `libk61258WX.so` 当前只有预编译产物，修改该链需要对应外部源码。
+- 各内核链 profile 的 `verified` 标记应以真机验证结果为准。
 - KPM 暂未启用。
 - CVE-2026-98260 是竞态 UAF，任何一次运行都可能导致内核 panic 或重启。
 - 只用于自己的设备，风险自负。
@@ -236,10 +276,11 @@ Shark 只内置编译好的 `libksud_universal.so`。
 
 ## 发布
 
-- GitHub：https://github.com/Yunnijian/Shark-Releases/releases/tag/v2.4.1
-- Gitee：https://gitee.com/puci1/Shark/releases/tag/v2.4.1
-- App：v2.4.1（100）
-- APK SHA-256：`a82d9b9c93d5f61970127706e45b84f8a9c8bacf7b84985f4ca0112e791ca24e`
+- GitHub：https://github.com/Yunnijian/Shark-Releases/releases/tag/v2.6.35
+- Gitee：https://gitee.com/puci1/Shark/releases/tag/v2.6.35
+- App：v2.6.35（138）
+- `Shark-v2.6.35.apk` SHA-256：`78ab80d704bd1caafce0af38e87877f3c83b010e9d9c4385b024ba1313cb2d7c`
+- `Shark-v2.6.35-lite.apk` SHA-256：`3a60eeb05b2854a3625247c249fd2f886c11b0770533cf596dada9a492548b8d`
 
 通用内核发布：
 
