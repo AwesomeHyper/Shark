@@ -116,6 +116,12 @@ cd app
 - 99490 P3 的源码 profile 是 `g7fcbff`；`g5489049` 的 99490 P3 需要另行适配，
   当前发布的是 `k6_18_21_g7fcbff_p3`。
 
+## 文档
+
+- [提权后端接入指南](docs/PRIVILEGE_BACKEND_INTEGRATION.md)
+- [提权后端设计](docs/PRIVILEGE_BACKEND_DESIGN.md)
+- [提权后端施工方案](docs/PRIVILEGE_BACKEND_IMPLEMENTATION.md)
+
 ## 许可
 
 Shark 自研代码采用 GPL-3.0；导入的 CVE 后端保留各自许可证，详见 `NOTICE` 与

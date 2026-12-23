@@ -4,7 +4,8 @@
 
 1. [提权后端设计](docs/PRIVILEGE_BACKEND_DESIGN.md)
 2. [提权后端施工方案](docs/PRIVILEGE_BACKEND_IMPLEMENTATION.md)
-3. 当前任务的 `git status` 与相关源文件
+3. [提权后端接入指南](docs/PRIVILEGE_BACKEND_INTEGRATION.md)
+4. 当前任务的 `git status` 与相关源文件
 
 设计文档是架构基线；施工方案是实施顺序。两者与临时需求冲突时，先说明冲突点并等待确认；不要自行恢复已删除架构。
 
@@ -181,7 +182,7 @@ channel_id  := shell.stellar | shell.shizuku
 
 ## Agent 工作流程
 
-1. 读 `docs/PRIVILEGE_BACKEND_DESIGN.md`、`docs/PRIVILEGE_BACKEND_IMPLEMENTATION.md` 和本文件。
+1. 读 `docs/PRIVILEGE_BACKEND_DESIGN.md`、`docs/PRIVILEGE_BACKEND_IMPLEMENTATION.md`、`docs/PRIVILEGE_BACKEND_INTEGRATION.md` 和本文件。
 2. 检查 `git status`；不要覆盖或回退用户未提交的修改。
 3. 确认当前施工阶段；按 P0→P1→P2→P3→P4→P5 顺序推进，不跳阶段。
 4. 改代码前读相关文件；改动跨文件时优先用 `apply_patch`，并保持阶段可编译。
