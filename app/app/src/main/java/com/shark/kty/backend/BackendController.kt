@@ -194,7 +194,11 @@ class BackendController(private val context: Context) {
                     resolvedManager.capabilities.joinToString(",") { it.id },
             )
 
-            val localDataDir = bundleLoader.extract(backend.id.value)
+            val requiredFiles = profile.env.values
+                .filter { it.startsWith("\${dataDir}/files/ksyms/") }
+                .map { it.removePrefix("\${dataDir}/files/") }
+                .toSet()
+            val localDataDir = bundleLoader.extract(backend.id.value, requiredFiles)
             val dataDir = if (profile.context == ExecutionContext.SHELL) {
                 val shell = channel ?: return fail(
                     BackendError.SHELL_CHANNEL_UNAVAILABLE,
@@ -204,10 +208,6 @@ class BackendController(private val context: Context) {
                     resolvedManager.id.value,
                     onLog,
                 )
-                val requiredFiles = profile.env.values
-                    .filter { it.startsWith("\${dataDir}/files/ksyms/") }
-                    .map { it.removePrefix("\${dataDir}/files/") }
-                    .toSet()
                 try {
                     BackendStager.stage(shell, localDataDir, backend.id.value, requiredFiles)
                 } catch (t: Throwable) {

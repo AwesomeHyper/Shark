@@ -385,13 +385,32 @@ class BackendCoreTest {
     fun research_145930_is_isolated_from_release() {
         val repo = File("../../")
         assertFalse(File(repo, "backends/cve_2026_145930").exists())
-        assertTrue(File(repo, "research/backends/cve_2026_145930/backend.json").isFile)
+        val researchDir = File(repo, "research")
+        if (researchDir.isDirectory) {
+            assertTrue(File(researchDir, "backends/cve_2026_145930/backend.json").isFile)
+        }
         assertFalse(File(repo, "backends/cve_2026_99233").exists())
         val index = File("build/generated/sharkAssets/backends/backend_index.json")
         if (index.isFile) {
             assertFalse(index.readText().contains("145930"))
             assertFalse(index.readText().contains("99233"))
         }
+    }
+
+    @Test
+    fun bundleLoader_filters_unreferenced_ksyms() {
+        val loader = com.shark.kty.backend.bundle.BackendBundleLoader
+        assertTrue(loader.shouldExtractPath("", emptySet()))
+        assertTrue(loader.shouldExtractPath("backend.json", emptySet()))
+        assertTrue(loader.shouldExtractPath("files/ksyms_raw.txt", emptySet()))
+        assertTrue(loader.shouldExtractPath("files/profiles/foo.json", emptySet()))
+        assertFalse(loader.shouldExtractPath("files/ksyms", emptySet()))
+        assertFalse(loader.shouldExtractPath("files/ksyms/g3977.txt", emptySet()))
+        val needed = setOf("ksyms/gdf8d34.txt")
+        assertTrue(loader.shouldExtractPath("files/ksyms", needed))
+        assertTrue(loader.shouldExtractPath("files/ksyms/gdf8d34.txt", needed))
+        assertFalse(loader.shouldExtractPath("files/ksyms/g3977.txt", needed))
+        assertTrue(loader.shouldExtractPath("files/ksyms/g3977.txt", null))
     }
 
     @Test

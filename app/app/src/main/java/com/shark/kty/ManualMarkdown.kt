@@ -1,5 +1,6 @@
 package com.shark.kty
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -31,14 +34,43 @@ import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider
 import com.itos.coui.shape.CouiShape
 import com.itos.coui.theme.CouiTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
+@Immutable
 internal sealed interface MdBlock {
+    @Immutable
     data class Heading(val level: Int, val text: String) : MdBlock
+
+    @Immutable
     data class Paragraph(val text: String) : MdBlock
+
+    @Immutable
     data class ListItem(val marker: String, val text: String) : MdBlock
+
+    @Immutable
     data class Callout(val text: String) : MdBlock
+
+    @Immutable
     data class Code(val text: String) : MdBlock
+
+    @Immutable
     data class Table(val headers: List<String>, val rows: List<List<String>>) : MdBlock
+}
+
+internal object ManualRepository {
+    @Volatile
+    private var cachedBlocks: List<MdBlock>? = null
+
+    fun peekCached(): List<MdBlock>? = cachedBlocks
+
+    suspend fun load(context: Context): List<MdBlock> = cachedBlocks ?: withContext(Dispatchers.IO) {
+        cachedBlocks ?: runCatching {
+            context.assets.open("manual.md").bufferedReader().use { it.readText() }
+        }.getOrElse { "# 使用手册\n\n手册内容读取失败。" }
+            .let(::parseManualMarkdown)
+            .also { cachedBlocks = it }
+    }
 }
 
 private val orderedItem = Regex("""^(\d+)\.\s+(.*)$""")
@@ -203,14 +235,31 @@ private fun MdText(
 }
 
 @Composable
+private fun MdInlineText(
+    raw: String,
+    codeBackground: Color,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val annotated = remember(raw, codeBackground) { markdownInline(raw, codeBackground) }
+    BasicText(
+        text = annotated,
+        modifier = modifier,
+        style = style.copy(color = color)
+    )
+}
+
+@Composable
 private fun MdHeading(block: MdBlock.Heading, codeBackground: Color) {
     val scheme = CouiTheme.colorScheme
     val colors = CouiPageDefaults.themeColors()
     val body = CouiTheme.typography.body
     if (block.level == 1) {
         Column {
-            MdText(
-                text = markdownInline(block.text, codeBackground),
+            MdInlineText(
+                raw = block.text,
+                codeBackground = codeBackground,
                 style = body.copy(
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
@@ -222,8 +271,9 @@ private fun MdHeading(block: MdBlock.Heading, codeBackground: Color) {
             Divider(startIndent = 0.dp, endIndent = 0.dp, color = colors.divider)
         }
     } else {
-        MdText(
-            text = markdownInline(block.text, codeBackground),
+        MdInlineText(
+            raw = block.text,
+            codeBackground = codeBackground,
             style = body.copy(
                 fontSize = if (block.level == 2) 22.sp else 18.sp,
                 lineHeight = if (block.level == 2) 30.sp else 26.sp,
@@ -253,8 +303,9 @@ private fun MdCallout(block: MdBlock.Callout, codeBackground: Color) {
                 .fillMaxHeight()
                 .background(accent)
         )
-        MdText(
-            text = markdownInline(block.text, codeBackground),
+        MdInlineText(
+            raw = block.text,
+            codeBackground = codeBackground,
             style = body.copy(lineHeight = 24.sp),
             color = scheme.onSurface,
             modifier = Modifier
@@ -297,12 +348,14 @@ private fun MdTable(block: MdBlock.Table, codeBackground: Color) {
     val colors = CouiPageDefaults.themeColors()
     val border = colors.divider
     val body = CouiTheme.typography.body
-    val columnCount = maxOf(block.headers.size, block.rows.maxOfOrNull { it.size } ?: 0)
-    val weights = (0 until columnCount).map { column ->
-        val longest = (listOf(block.headers) + block.rows)
-            .mapNotNull { it.getOrNull(column) }
-            .maxOfOrNull { it.length } ?: 6
-        longest.coerceIn(8, 40).toFloat()
+    val weights = remember(block) {
+        val columnCount = maxOf(block.headers.size, block.rows.maxOfOrNull { it.size } ?: 0)
+        (0 until columnCount).map { column ->
+            val longest = (listOf(block.headers) + block.rows)
+                .mapNotNull { it.getOrNull(column) }
+                .maxOfOrNull { it.length } ?: 6
+            longest.coerceIn(8, 40).toFloat()
+        }
     }
     Column(
         modifier = Modifier
@@ -317,8 +370,9 @@ private fun MdTable(block: MdBlock.Table, codeBackground: Color) {
                     .background(scheme.onSurface.copy(alpha = 0.04f))
             ) {
                 block.headers.forEachIndexed { column, header ->
-                    MdText(
-                        text = markdownInline(header, codeBackground),
+                    MdInlineText(
+                        raw = header,
+                        codeBackground = codeBackground,
                         style = body.copy(
                             fontSize = 14.sp,
                             lineHeight = 21.sp,
@@ -336,8 +390,9 @@ private fun MdTable(block: MdBlock.Table, codeBackground: Color) {
         block.rows.forEachIndexed { rowIndex, row ->
             Row(modifier = Modifier.fillMaxWidth()) {
                 row.forEachIndexed { column, cell ->
-                    MdText(
-                        text = markdownInline(cell, codeBackground),
+                    MdInlineText(
+                        raw = cell,
+                        codeBackground = codeBackground,
                         style = body.copy(fontSize = 14.sp, lineHeight = 21.sp),
                         color = scheme.onSurface,
                         modifier = Modifier
@@ -359,8 +414,9 @@ internal fun MdBlockView(block: MdBlock, codeBackground: Color) {
     val body = CouiTheme.typography.body
     when (block) {
         is MdBlock.Heading -> MdHeading(block, codeBackground)
-        is MdBlock.Paragraph -> MdText(
-            text = markdownInline(block.text, codeBackground),
+        is MdBlock.Paragraph -> MdInlineText(
+            raw = block.text,
+            codeBackground = codeBackground,
             style = body.copy(lineHeight = 24.sp),
             color = scheme.onSurface
         )
@@ -371,10 +427,12 @@ internal fun MdBlockView(block: MdBlock, codeBackground: Color) {
                 color = scheme.accent,
                 modifier = Modifier.width(24.dp)
             )
-            MdText(
-                text = markdownInline(block.text, codeBackground),
+            MdInlineText(
+                raw = block.text,
+                codeBackground = codeBackground,
                 style = body.copy(lineHeight = 24.sp),
-                color = scheme.onSurface
+                color = scheme.onSurface,
+                modifier = Modifier.weight(1f)
             )
         }
         is MdBlock.Callout -> MdCallout(block, codeBackground)

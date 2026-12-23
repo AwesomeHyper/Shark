@@ -1,65 +1,47 @@
 package com.shark.kty
 
-import com.shark.kty.backend.BackendController
-import com.shark.kty.backend.BackendOptions
-import com.shark.kty.backend.adapter.LegacyPayloadPolicy
-import com.shark.kty.backend.catalog.BackendCatalog
-import com.shark.kty.backend.channel.ShellChannels
-import com.shark.kty.backend.manager.ManagerCatalog
-import com.shark.kty.backend.manager.ManagerProfile
-import com.shark.kty.backend.model.BackendProfileMatch
-import com.shark.kty.backend.model.DeviceContextFactory
-import com.shark.kty.backend.model.ExecutionContext
-
-import android.Manifest
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -69,17 +51,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -88,56 +76,46 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.core.content.FileProvider
-import androidx.core.view.WindowCompat
-import java.io.File
-import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.withContext
-import com.mikepenz.aboutlibraries.Libs
-import com.mikepenz.aboutlibraries.entity.Library
-import rikka.shizuku.Shizuku
-import roro.stellar.Stellar
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.button.Button as CouiButton
+import com.itos.coui.button.CouiButtonColors
 import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.dialog.CouiDialogAction
@@ -156,7 +134,6 @@ import com.itos.coui.input.CouiHapticFeedback
 import com.itos.coui.input.performCouiHapticFeedback
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider
-import com.itos.coui.layout.Footer
 import com.itos.coui.layout.Group
 import com.itos.coui.layout.Item
 import com.itos.coui.layout.Scaffold
@@ -172,6 +149,7 @@ import com.itos.coui.navigation.CouiNavigationItem
 import com.itos.coui.navigation.NavigationBar
 import com.itos.coui.navigation3.CouiBackPreset
 import com.itos.coui.navigation3.PredictiveBackNavDisplay
+import com.itos.coui.progressbar.CouiConicProgressRenderer
 import com.itos.coui.progressbar.ProgressBar as CouiProgressBarWidget
 import com.itos.coui.scroll.couiVerticalScroll
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
@@ -190,115 +168,17 @@ import com.itos.coui.topappbar.CouiTopAppBarButtonDefaults
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
 import com.itos.coui.topappbar.LargeTopAppBar
-import com.itos.coui.topappbar.ProvideCouiTopAppBarBlur
 import com.itos.coui.topappbar.TopAppBar
 import com.itos.coui.topappbar.TopAppBarButton
+import com.shark.kty.backend.channel.ShellChannels
+import com.shark.kty.backend.manager.ManagerCatalog
+import com.shark.kty.backend.model.BackendProfileMatch
+import com.shark.kty.backend.model.ExecutionContext
+import kotlinx.coroutines.launch
+import java.io.File
 
 private const val PROJECT_URL = "https://github.com/Yunnijian/Shark"
-
-private data class SharkLogLine(val id: Long, val text: String)
-
-private fun readBundledLibraries(context: Context): Libs =
-    runCatching {
-        val json = context.resources
-            .openRawResource(R.raw.aboutlibraries)
-            .bufferedReader()
-            .use { it.readText() }
-        Libs.Builder().withJson(json).build()
-    }.getOrElse { Libs(emptyList(), emptySet()) }
-
-private data class LicenseText(
-    val name: String,
-    val url: String?,
-    val content: String? = null,
-    val asset: String? = null,
-)
-
-private data class LicenseItem(
-    val name: String,
-    val version: String? = null,
-    val author: String? = null,
-    val website: String? = null,
-    val licenses: List<LicenseText> = emptyList(),
-)
-
-private data class LocalLicense(
-    val title: String,
-    val summary: String,
-    val licenseName: String,
-    val asset: String,
-    val url: String?,
-)
-
-private val localLicenses: List<LocalLicense> = buildList {
-    add(LocalLicense(
-        "Shark（本项目）",
-        "项目自研代码",
-        "GPL-3.0",
-        "licenses/GPL-3.0.txt",
-        "https://www.gnu.org/licenses/gpl-3.0.html"
-    ))
-    add(LocalLicense(
-        "NOTICE",
-        "第三方来源、署名与声明",
-        "NOTICE",
-        "licenses/NOTICE.txt",
-        null
-    ))
-    add(LocalLicense(
-        "SUSFS guard / Hybrid Mount",
-        "随 App 分发的内核模块",
-        "GPL-2.0",
-        "licenses/GPL-2.0.txt",
-        "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html"
-    ))
-    add(LocalLicense(
-        "Stellar API",
-        "外部 Shell 通道（shell.stellar）",
-        "MPL-2.0",
-        "licenses/MPL-2.0.txt",
-        "https://github.com/roro2239/Stellar"
-    ))
-    add(LocalLicense(
-        "Shizuku（协议与 Provider）",
-        "IShizukuService/Provider binder 投递机制",
-        "Apache-2.0",
-        "licenses/Apache-2.0.txt",
-        "https://github.com/RikkaApps/Shizuku"
-    ))
-    add(LocalLicense(
-        "AzirX1337 CVE-2026-98260",
-        "MIT 许可的参考实现",
-        "MIT",
-        "licenses/MIT.txt",
-        "https://github.com/AzirX1337/CVE-2026-98260-OnePlus16-PYB110-Jailbreak"
-    ))
-    add(LocalLicense(
-        "YuKongA CVE-2026-98260",
-        "MIT 许可的参考实现",
-        "MIT",
-        "licenses/MIT.txt",
-        "https://github.com/YuKongA/CVE-2026-98260"
-    ))
-    add(LocalLicense(
-        "CVE 提权后端",
-        "CVE-2026-98260 / 99490 / 99491 / 143204 / 143466 / 97935 工作副本",
-        "GPL-2.0 / MPL-2.0 / MIT",
-        "licenses/NOTICE.txt",
-        null
-    ))
-}
-
-private fun Library.toLicenseItem(): LicenseItem = LicenseItem(
-    name = name,
-    version = artifactVersion,
-    author = developers.joinToString(", ") { it.name.orEmpty() }
-        .ifBlank { organization?.name.orEmpty() },
-    website = website,
-    licenses = licenses.map { LicenseText(it.name, it.url, it.licenseContent) },
-)
-
-private enum class AppRoute { MAIN, EXTRAS, MANUAL, LICENSES }
+private const val DIALOG_TEXT_CHUNK_LINES = 60
 
 private enum class GroupItemPosition { SINGLE, FIRST, MIDDLE, LAST }
 
@@ -345,185 +225,42 @@ private fun PaddingValues.plus(
     override fun calculateBottomPadding(): Dp = this@plus.calculateBottomPadding() + bottom
 }
 
+private fun chunkText(text: String, linesPerChunk: Int = DIALOG_TEXT_CHUNK_LINES): List<String> {
+    if (text.length <= 2048) return listOf(text)
+    val lines = text.split('\n')
+    if (lines.size <= linesPerChunk) return listOf(text)
+    return lines.chunked(linesPerChunk).map { it.joinToString("\n") }
+}
+
 class MainActivity : ComponentActivity() {
-    private val logs = mutableStateListOf<SharkLogLine>()
-    private var nextLogId = 0L
-    private val diagLines = mutableListOf<String>()
-    private val timeFmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
-    private var busy by mutableStateOf(false)
-    private var authorized by mutableStateOf(false)
-    private var binderReady by mutableStateOf(false)
-    private var ksuActive by mutableStateOf(false)
-    private var exploit by mutableStateOf<BackendProfileMatch?>(null)
-    private var backendChoices by mutableStateOf(listOf<BackendProfileMatch>())
-    private var manager by mutableStateOf(ManagerCatalog.byId("ksu")!!)
-    private var kernelVersion by mutableStateOf("未知")
-    private var deviceModel by mutableStateOf("未知")
-    private var selinuxText by mutableStateOf("未知")
-    private var antiRootGuard by mutableStateOf(true)
-    private var softRebootAfter by mutableStateOf(false)
-    private var softRebootDelayMin by mutableStateOf(0)
-    private var cleanModulesAfter by mutableStateOf(false)
-    private var softRebootJob: Job? = null
-    private val softRebootDelays = listOf(0, 1, 2, 3)
-    private var unloadGuard by mutableStateOf(true)
-    private var susfsSupport by mutableStateOf(false)
-    private var vfsSupport by mutableStateOf(false)
-    private var chaseRetry by mutableStateOf(true)
-    private val backStack = mutableStateListOf(AppRoute.MAIN)
-    private var legalAccepted by mutableStateOf(false)
-    private var historyEntries by mutableStateOf(listOf<HistoryEntry>())
-    private var historyDetail by mutableStateOf<HistoryEntry?>(null)
-    private var historyDetailText by mutableStateOf("")
-    private var pendingUpdate by mutableStateOf<UpdateInfo?>(null)
-    private var updateDialogVisible by mutableStateOf(false)
-    private var updateDownloading by mutableStateOf(false)
-    private var updateProgress by mutableStateOf(0f)
-    private var updateError by mutableStateOf<String?>(null)
-    private var pendingApk by mutableStateOf<File?>(null)
-    private var updateCheckedThisForeground = false
-
-    private val controller by lazy { BackendController(applicationContext) }
-
-    /* UI-only state hoisted for the COUI dialogs. */
-    private var aboutLicense by mutableStateOf<LicenseItem?>(null)
-    private var showDonate by mutableStateOf(false)
-
-    private fun pushRoute(route: AppRoute) {
-        if (backStack.lastOrNull() != route) backStack.add(route)
-    }
-
-    private fun popRoute() {
-        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-    }
-
-    private val permissionListener = Shizuku.OnRequestPermissionResultListener { code, result ->
-        if (code == REQ_SHIZUKU) onPermissionResult(result == PackageManager.PERMISSION_GRANTED)
-    }
-    private val binderListener = Shizuku.OnBinderReceivedListener {
-        binderReady = ShellChannels.current() != null
-        refreshAuth()
-        refreshKsuAsync()
-    }
-    private val stellarPermissionListener = Stellar.OnRequestPermissionResultListener { code, allowed, _ ->
-        if (code == REQ_SHIZUKU) onPermissionResult(allowed)
-    }
-    private val stellarBinderListener = Stellar.OnBinderReceivedListener {
-        binderReady = ShellChannels.current() != null
-        refreshAuth()
-        refreshKsuAsync()
-    }
-
-    private fun probeBackend() {
-        binderReady = ShellChannels.current() != null
-        refreshAuth()
-        if (binderReady) refreshKsuAsync()
-    }
-
-    private fun onPermissionResult(ok: Boolean) {
-        authorized = ok
-        addLog(if (ok) "${ShellChannels.current()?.label ?: "外部 Shell"} authorized" else "permission denied")
-        if (ok) refreshKsuAsync()
-    }
+    private val vm: MainViewModel by viewModels()
 
     override fun onStart() {
         super.onStart()
-        probeBackend()
-        if (updateCheckedThisForeground) return
-        updateCheckedThisForeground = true
-        if (updateDialogVisible || updateDownloading) return
-        lifecycleScope.launch {
-            when (val result = runCatching {
-                UpdateChecker.check(applicationContext)
-            }.getOrNull()) {
-                is UpdateCheckResult.Available -> {
-                    if (!updateDialogVisible) {
-                        pendingUpdate = result.info
-                        pendingApk = null
-                        updateError = null
-                        updateDialogVisible = true
-                    }
-                }
-                else -> Unit
-            }
-        }
-    }
-
-    private fun checkForUpdatesManually() {
-        if (updateDownloading) return
-        Toast.makeText(this, "正在检查更新…", Toast.LENGTH_SHORT).show()
-        lifecycleScope.launch {
-            when (val result = runCatching {
-                UpdateChecker.check(applicationContext)
-            }.getOrNull()) {
-                is UpdateCheckResult.Available -> {
-                    pendingUpdate = result.info
-                    pendingApk = null
-                    updateError = null
-                    updateDialogVisible = true
-                }
-                UpdateCheckResult.UpToDate -> {
-                    Toast.makeText(this@MainActivity, "已是最新版本", Toast.LENGTH_SHORT).show()
-                }
-                else -> {
-                    Toast.makeText(this@MainActivity, "检查更新失败，请稍后重试", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    override fun onStop() {
-        updateCheckedThisForeground = false
-        super.onStop()
+        vm.probeBackend()
+        vm.checkForUpdatesOnStart()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.TRANSPARENT
+                android.graphics.Color.TRANSPARENT,
             ),
             navigationBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.TRANSPARENT
-            )
+                android.graphics.Color.TRANSPARENT,
+            ),
         )
         window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
-        Shizuku.addRequestPermissionResultListener(permissionListener)
-        Shizuku.addBinderReceivedListenerSticky(binderListener)
-        Stellar.addRequestPermissionResultListener(stellarPermissionListener)
-        Stellar.addBinderReceivedListenerSticky(stellarBinderListener)
-        binderReady = ShellChannels.current() != null
-        refreshAuth()
-        antiRootGuard = true
-        softRebootAfter = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("soft_reboot_after", false)
-        softRebootDelayMin = getSharedPreferences("pyb110", MODE_PRIVATE).getInt("soft_reboot_delay_min", 0)
-        cleanModulesAfter = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("clean_modules_after", false)
-        unloadGuard = true
-        susfsSupport = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("susfs_support", false)
-        vfsSupport = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("vfs_support", false)
-        legalAccepted = getSharedPreferences("pyb110", MODE_PRIVATE)
-            .getBoolean("legal_accepted", false)
-        val backendPrefs = getSharedPreferences("shark_backend", MODE_PRIVATE)
-        val savedManager = backendPrefs.getString("manager_id", null)
-        manager = ManagerCatalog.byId(savedManager ?: "") ?: ManagerCatalog.byId("ksu")!!
-        val device = DeviceContextFactory.current(manager.id.value)
-        kernelVersion = device.kernelRelease
-        backendChoices = BackendCatalog.matches(applicationContext, device)
-        val savedBackend = backendPrefs.getString("backend_id", null)
-        val savedProfile = backendPrefs.getString("profile_id", null)
-        exploit = backendChoices.firstOrNull {
-            it.backend.id.value == savedBackend && it.profile.id == savedProfile
-        } ?: backendChoices.firstOrNull()
-        val defaultChase = exploit?.let {
-            LegacyPayloadPolicy.defaultChaseRetry(it.backend.id, kernelVersion, device)
-        } ?: false
-        chaseRetry = getSharedPreferences("pyb110", MODE_PRIVATE)
-            .getBoolean("chase_retry", defaultChase)
-        deviceModel = DeviceInfo.resolveDeviceName()
-        refreshStaticStateAsync()
-        refreshKsuAsync()
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.events.collect { event -> handleUiEvent(event) }
+            }
+        }
+
         setContent {
             val dark = isSystemInDarkTheme()
             SideEffect {
@@ -534,15 +271,103 @@ class MainActivity : ComponentActivity() {
             }
             CouiTheme(darkTheme = dark) {
                 CompositionLocalProvider(LocalCouiContourGlowEnabled provides true) {
-                    ProvideCouiTopAppBarBlur(useComposeBlur = false) {
-                        AppRoot()
-                    }
+                    AppRoot()
                 }
             }
         }
     }
 
+    private fun handleUiEvent(event: MainUiEvent) {
+        when (event) {
+            is MainUiEvent.ShowToast -> {
+                Toast.makeText(
+                    this,
+                    event.message,
+                    if (event.long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+                ).show()
+            }
+            is MainUiEvent.LaunchManager -> launchManager(event.managerId)
+            is MainUiEvent.InstallApk -> {
+                if (installApk(event.file)) vm.onApkInstallerLaunched()
+            }
+            is MainUiEvent.ShareFile -> shareFile(event.file, event.subject)
+        }
+    }
+
+    private fun launchManager(managerId: String?) {
+        val target = ManagerCatalog.byId(managerId ?: vm.manager.id.value) ?: vm.manager
+        val intent = packageManager.getLaunchIntentForPackage(target.packageName)
+        if (intent == null) {
+            vm.addLog("Manager launch entry not found: ${target.packageName}")
+            return
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        runCatching { startActivity(intent) }
+            .onFailure { vm.addLog("Failed to open manager: $it") }
+    }
+
+    private fun shareFile(out: File, subject: String) {
+        val uri = runCatching {
+            FileProvider.getUriForFile(
+                applicationContext,
+                "$packageName.fileprovider",
+                out,
+            )
+        }.getOrNull()
+        if (uri == null) {
+            vm.addLog("Failed to prepare log for sharing")
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            startActivity(Intent.createChooser(send, "导出日志"))
+        }.onFailure { vm.addLog("Failed to open share sheet: $it") }
+    }
+
+    private fun installApk(file: File): Boolean {
+        if (!packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "请允许安装未知应用后再次点击安装", Toast.LENGTH_LONG).show()
+            runCatching {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName"),
+                    ),
+                )
+            }
+            return false
+        }
+        return runCatching {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        }.getOrElse {
+            vm.reportUpdateError("无法启动安装器：${it.message}")
+            false
+        }
+    }
+
     /* ===== Root chrome ===== */
+
+    @Composable
+    private fun TopBarTitle(text: String) {
+        val contentColor = CouiTheme.contentColor
+        BasicText(
+            text = text,
+            style = LocalCouiTextStyle.current.copy(color = contentColor),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 
     private val legalPhrase =
         "我已确认能接受使用该工具可能造成的相关后果并承诺遵守开源协议"
@@ -583,36 +408,29 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.background)
-                .windowInsetsPadding(rememberCouiImeInsets())
+                .windowInsetsPadding(rememberCouiImeInsets()),
         ) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = colors.background,
                 topBar = {
                     TopAppBar(
-                        title = {
-                            BasicText(
-                                text = "免责声明与开源协议",
-                                style = LocalCouiTextStyle.current,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        title = { TopBarTitle("免责声明与开源协议") },
                     )
-                }
+                },
             ) { inner ->
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(inner)
                         .consumeWindowInsets(inner)
-                        .padding(horizontal = CouiPageDefaults.horizontalMargin, vertical = 10.dp)
+                        .padding(horizontal = CouiPageDefaults.horizontalMargin, vertical = 10.dp),
                 ) {
                     Text(
                         text = "使用本工具前，请完整阅读以下内容；确认一次后不再弹出。不认同其中任何一条，请立即退出并卸载。",
                         kind = CouiTextKind.ItemSummary,
                         color = colors.summary,
-                        textAlign = TextAlign.Start
+                        textAlign = TextAlign.Start,
                     )
                     Spacer(Modifier.height(12.dp))
                     Column(
@@ -622,7 +440,7 @@ class MainActivity : ComponentActivity() {
                             .clip(CouiPageDefaults.shape)
                             .background(colors.card)
                             .couiVerticalScroll(scroll)
-                            .padding(16.dp)
+                            .padding(16.dp),
                     ) {
                         LegalSection(
                             "免责声明",
@@ -638,8 +456,8 @@ class MainActivity : ComponentActivity() {
                                 "9. 本工具不提供账户、订阅或云端服务，不收集、不上传您的个人数据，全部操作均在您的设备本地完成。非官方渠道分发的构建版本可能与源码存在差异或含额外改动，请仅从官方仓库获取并自行核对。",
                                 "10. 是否使用本工具、在哪些设备上使用、使用到何种程度，完全由您自行决定。若您对上述任何风险存在疑虑，或无法承担相应后果，请立即退出并卸载本工具。",
                                 "11. 本工具包含的第三方组件、预编译库与素材分别遵循其自身许可证，相关声明见应用内「关于 — 许可」页面与随仓库分发的 NOTICE 文件；这些组件不因本声明的签署而改变其许可条件。",
-                                "12. 作者保留在不另行通知的情况下修改、暂停或终止本项目及其任何功能的权利；条文更新后若您继续使用，即视为接受更新后的全部内容。"
-                            )
+                                "12. 作者保留在不另行通知的情况下修改、暂停或终止本项目及其任何功能的权利；条文更新后若您继续使用，即视为接受更新后的全部内容。",
+                            ),
                         )
                         LegalSection(
                             "开源许可（GNU GPLv3）",
@@ -654,15 +472,15 @@ class MainActivity : ComponentActivity() {
                                 "8. 许可证授权在您违反条款时自动终止；若您在收到通知后 30 天内纠正违规行为，授权可自纠正之日起恢复（§8）。",
                                 "9. 本程序不提供任何担保；在适用法律允许的范围内，作者与贡献者不对任何损害承担赔偿责任（§15、§16）。",
                                 "10. GPLv3 仅授予著作权与专利层面的许可，不授予本项目名称、图标、商标或品牌的使用权；未经许可不得以本项目名义发布衍生版本或暗示官方背书。",
-                                "11. 违反本许可证的，授权将按 §8 终止；在授权终止后继续复制、分发或修改本程序的，可能构成著作权侵权并承担相应法律责任。"
-                            )
+                                "11. 违反本许可证的，授权将按 §8 终止；在授权终止后继续复制、分发或修改本程序的，可能构成著作权侵权并承担相应法律责任。",
+                            ),
                         )
                         Text(
                             text = "— 以上为全部条文 —",
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
                             kind = CouiTextKind.GroupFooter,
-                            color = colors.summary.copy(alpha = 0.7f)
+                            color = colors.summary.copy(alpha = 0.7f),
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -673,8 +491,8 @@ class MainActivity : ComponentActivity() {
                                 fontSize = 13.sp,
                                 lineHeight = 19.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = scheme.accent
-                            )
+                                color = scheme.accent,
+                            ),
                         )
                     }
                     Spacer(Modifier.height(8.dp))
@@ -682,7 +500,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(CouiPageDefaults.shape)
-                            .background(colors.card)
+                            .background(colors.card),
                     ) {
                         UnderlinedTextField(
                             value = input,
@@ -691,7 +509,7 @@ class MainActivity : ComponentActivity() {
                             placeholder = "在此输入确认文字",
                             clearable = true,
                             minLines = 1,
-                            maxLines = 2
+                            maxLines = 2,
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -702,7 +520,7 @@ class MainActivity : ComponentActivity() {
                             .height(48.dp),
                         onClick = onAccept,
                         enabled = enabled,
-                        style = CouiButtonStyle.Primary
+                        style = CouiButtonStyle.Primary,
                     ) {
                         Text(text = "确认并进入", kind = CouiTextKind.Button)
                     }
@@ -711,14 +529,14 @@ class MainActivity : ComponentActivity() {
                         Text(
                             text = "请先滑动到条文最底部",
                             kind = CouiTextKind.GroupFooter,
-                            color = colors.summary
+                            color = colors.summary,
                         )
                     } else if (input.isNotEmpty() && !matched) {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = "输入内容与要求不一致，请原样输入",
                             kind = CouiTextKind.GroupFooter,
-                            color = errorColor
+                            color = errorColor,
                         )
                     }
                 }
@@ -732,32 +550,28 @@ class MainActivity : ComponentActivity() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(windowSource)
+                    .then(windowSource),
             ) {
-                if (!legalAccepted) {
-                    LegalGate(onAccept = {
-                        legalAccepted = true
-                        getSharedPreferences("pyb110", MODE_PRIVATE).edit()
-                            .putBoolean("legal_accepted", true).apply()
-                    })
+                if (!vm.legalAccepted) {
+                    LegalGate(onAccept = vm::acceptLegal)
                 } else {
                     val entries = rememberDecoratedNavEntries(
-                        backStack = backStack.toList(),
+                        backStack = vm.backStack.toList(),
                         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<AppRoute>()),
                     ) { route ->
                         NavEntry(route) {
                             when (route) {
                                 AppRoute.MAIN -> MainTabsPage()
-                                AppRoute.EXTRAS -> ExtrasPage(onBack = ::popRoute)
-                                AppRoute.MANUAL -> ManualPage(onBack = ::popRoute)
-                                AppRoute.LICENSES -> LicensesPage(onBack = ::popRoute)
+                                AppRoute.EXTRAS -> ExtrasPage(onBack = vm::popRoute)
+                                AppRoute.MANUAL -> ManualPage(onBack = vm::popRoute)
+                                AppRoute.LICENSES -> LicensesPage(onBack = vm::popRoute)
                             }
                         }
                     }
                     PredictiveBackNavDisplay(
                         entries = entries,
                         preset = CouiBackPreset.CHATGPT,
-                        onBack = { popRoute() }
+                        onBack = vm::popRoute,
                     )
                 }
             }
@@ -765,22 +579,12 @@ class MainActivity : ComponentActivity() {
             LicenseDetailDialog()
             DonateDialog()
             HistoryDetailDialog(
-                entry = historyDetail,
-                text = historyDetailText,
-                onDismiss = { historyDetail = null },
-                onDelete = {
-                    val name = historyDetail?.fileName
-                    if (name != null) {
-                        lifecycleScope.launch(Dispatchers.IO) {
-                            HistoryStore.delete(applicationContext, name)
-                            withContext(Dispatchers.Main) {
-                                historyDetail = null
-                                refreshHistory()
-                            }
-                        }
-                    }
-                }
+                entry = vm.historyDetail,
+                text = vm.historyDetailText,
+                onDismiss = vm::dismissHistoryDetail,
+                onRequestDelete = vm::requestDeleteHistory,
             )
+            DeleteHistoryConfirmDialog()
         }
     }
 
@@ -795,8 +599,14 @@ class MainActivity : ComponentActivity() {
                 CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(listStates[entry.ordinal])
             }
         }
-        val pagerState = rememberPagerState(pageCount = { AppTab.entries.size })
+        val pagerState = rememberPagerState(initialPage = vm.selectedTabIndex) { AppTab.entries.size }
         val scope = rememberCoroutineScope()
+        LaunchedEffect(pagerState.settledPage) {
+            vm.selectedTabIndex = pagerState.settledPage
+        }
+        BackHandler(enabled = vm.backStack.size == 1 && pagerState.currentPage != 0) {
+            scope.launch { pagerState.animateScrollToPage(0) }
+        }
         val currentTab = AppTab.entries[pagerState.targetPage.coerceIn(AppTab.entries.indices)]
         val currentBehavior = behaviors[currentTab.ordinal]
         val pageState = rememberSaveableStateHolder()
@@ -811,7 +621,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(bottomRendererResult) {
             val error = bottomRendererResult?.exceptionOrNull() ?: return@LaunchedEffect
             Log.e("SharkUI", "CouiFloatingRenderer init failed", error)
-            addLog("底栏玻璃材质初始化失败：${error.javaClass.simpleName}: ${error.message}")
+            vm.addLog("底栏玻璃材质初始化失败：${error.javaClass.simpleName}: ${error.message}")
         }
         val topTitle = if (currentTab == AppTab.HOME) "Shark" else currentTab.label
         Scaffold(
@@ -821,21 +631,15 @@ class MainActivity : ComponentActivity() {
             containerColor = colors.background,
             topBar = {
                 LargeTopAppBar(
-                    title = {
-                        BasicText(
-                            text = topTitle,
-                            style = LocalCouiTextStyle.current,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
+                    title = { TopBarTitle(topTitle) },
                     scrollBehavior = currentBehavior,
-                    colors = CouiTopAppBarDefaults.colors(titleColor = colors.title)
+                    colors = CouiTopAppBarDefaults.colors(titleColor = colors.title),
                 )
             },
             bottomBar = {
                 AppBottomBar(
                     selectedIndex = pagerState.targetPage.coerceIn(AppTab.entries.indices),
+                    pagerState = pagerState,
                     renderer = bottomRenderer,
                     onSelect = { index ->
                         val target = index.coerceIn(AppTab.entries.indices)
@@ -843,15 +647,16 @@ class MainActivity : ComponentActivity() {
                             scope.launch { pagerState.animateScrollToPage(target) }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
+            },
         ) { inner ->
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = AppTab.entries.size,
-                key = { page -> AppTab.entries[page] }
+                beyondViewportPageCount = 1,
+                overscrollEffect = null,
+                key = { page -> AppTab.entries[page] },
             ) { page ->
                 val current = AppTab.entries[page]
                 pageState.SaveableStateProvider(current) {
@@ -871,23 +676,43 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun CouiBackButton(onBack: () -> Unit) {
         val dark = CouiTheme.isDark
-        if (Build.VERSION.SDK_INT >= 34) {
-            val colors = CouiPageDefaults.themeColors()
+        val colors = CouiPageDefaults.themeColors()
+        val rendererResult = remember {
+            if (Build.VERSION.SDK_INT >= 34) {
+                runCatching { CouiFloatingRenderer.standalone() }
+            } else {
+                null
+            }
+        }
+        val renderer = rendererResult?.getOrNull()
+        LaunchedEffect(rendererResult) {
+            val error = rendererResult?.exceptionOrNull() ?: return@LaunchedEffect
+            Log.e("SharkUI", "TopAppBarButton standalone renderer init failed", error)
+        }
+        if (Build.VERSION.SDK_INT >= 34 && renderer != null) {
             val density = LocalDensity.current.density
             val contour = LocalCouiContourGlowEnabled.current
+            val baseStyle = CouiTopAppBarButtonDefaults.style(dark, search = true)
+            val topBarTextStyle = rememberCouiTextStyle(CouiTextKind.TopBar)
+            val buttonStyle = remember(baseStyle, dark, colors.title, colors.accent, topBarTextStyle, density, contour) {
+                baseStyle.copy(
+                    contentColor = colors.title,
+                    textStyle = topBarTextStyle,
+                    cursorColor = colors.accent,
+                    shadow = {
+                        CouiTopAppBarButtonDefaults.shadow(dark, it, density, contour, alphaScale = 1f)
+                    },
+                )
+            }
             TopAppBarButton(
                 onClick = onBack,
-                style = CouiTopAppBarButtonDefaults.style(dark, search = true).copy(
-                    contentColor = colors.title,
-                    textStyle = rememberCouiTextStyle(CouiTextKind.TopBar),
-                    cursorColor = colors.accent,
-                    shadow = { CouiTopAppBarButtonDefaults.shadow(dark, it, density, contour, alphaScale = 1f) }
-                )
+                renderer = renderer,
+                style = buttonStyle,
             ) {
                 CouiIcon(
                     modifier = Modifier.size(24.dp),
                     imageVector = CouiIcons.Filled.Back,
-                    contentDescription = "返回"
+                    contentDescription = "返回",
                 )
             }
         } else {
@@ -899,69 +724,63 @@ class MainActivity : ComponentActivity() {
                     .couiButtonFeedback(dark, source, true)
                     .clickable(source, indication = null, role = Role.Button, onClick = onBack)
                     .semantics { contentDescription = "返回" },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 CouiIcon(
                     modifier = Modifier.size(24.dp),
                     imageVector = CouiIcons.Filled.Back,
-                    contentDescription = null
+                    contentDescription = null,
+                    tint = colors.title,
                 )
             }
         }
     }
 
     @Composable
-    private fun tabIcons(entry: AppTab): Pair<ImageVector, ImageVector> {
-        val icon = ImageVector.vectorResource(
-            when (entry) {
-                AppTab.HOME -> R.drawable.ic_duotone_home
-                AppTab.LOGS -> R.drawable.ic_duotone_logs
-                AppTab.HISTORY -> R.drawable.ic_duotone_history
-                AppTab.ABOUT -> R.drawable.ic_duotone_about
-            }
-        )
-        return icon to icon
+    private fun rememberNavigationItems(): List<CouiNavigationItem> {
+        val homeIcon = ImageVector.vectorResource(R.drawable.ic_duotone_home)
+        val logsIcon = ImageVector.vectorResource(R.drawable.ic_duotone_logs)
+        val historyIcon = ImageVector.vectorResource(R.drawable.ic_duotone_history)
+        val aboutIcon = ImageVector.vectorResource(R.drawable.ic_duotone_about)
+        return remember(homeIcon, logsIcon, historyIcon, aboutIcon) {
+            listOf(
+                CouiNavigationItem(AppTab.HOME.label, homeIcon, homeIcon),
+                CouiNavigationItem(AppTab.LOGS.label, logsIcon, logsIcon),
+                CouiNavigationItem(AppTab.HISTORY.label, historyIcon, historyIcon),
+                CouiNavigationItem(AppTab.ABOUT.label, aboutIcon, aboutIcon),
+            )
+        }
     }
 
     @Composable
     private fun AppBottomBar(
         selectedIndex: Int,
+        pagerState: PagerState,
         renderer: CouiFloatingRenderer?,
         onSelect: (Int) -> Unit,
-        modifier: Modifier = Modifier
+        modifier: Modifier = Modifier,
     ) {
+        val items = rememberNavigationItems()
         if (Build.VERSION.SDK_INT >= 34 && renderer != null) {
             val dark = CouiTheme.isDark
-            val baseMaterial = CouiNavigationBarDefaults.material(dark)
-            val navMaterial = remember(baseMaterial, dark) {
-                if (dark) {
-                    baseMaterial
-                } else {
-                    baseMaterial.copy(
-                        firstColor = Color(0xA3666666),
-                        secondColor = Color(0x80F0F0F0)
-                    )
-                }
-            }
             NavigationBar(
                 modifier = modifier,
                 renderer = renderer,
-                items = AppTab.entries.map { entry ->
-                    val (outlined, filled) = tabIcons(entry)
-                    CouiNavigationItem(entry.label, outlined, filled)
-                },
+                items = items,
                 selectedIndex = selectedIndex,
                 dark = dark,
-                material = navMaterial,
-                showSelectionIndicator = false,
+                material = CouiNavigationBarDefaults.material(dark),
+                showSelectionIndicator = true,
+                pagerState = pagerState,
                 hapticFeedbackEnabled = true,
-                onSelection = onSelect
+                onSelection = onSelect,
             )
         } else {
             PlainBottomBar(
+                items = items,
                 selectedIndex = selectedIndex,
                 onSelect = onSelect,
-                modifier = modifier
+                modifier = modifier,
             )
         }
     }
@@ -969,9 +788,10 @@ class MainActivity : ComponentActivity() {
     /* API 33 上底栏浮动材质不可用，使用同一套 COUI 配色的平铺栏位。 */
     @Composable
     private fun PlainBottomBar(
+        items: List<CouiNavigationItem>,
         selectedIndex: Int,
         onSelect: (Int) -> Unit,
-        modifier: Modifier = Modifier
+        modifier: Modifier = Modifier,
     ) {
         val dark = CouiTheme.isDark
         val scheme = CouiTheme.colorScheme
@@ -981,16 +801,15 @@ class MainActivity : ComponentActivity() {
                 .background(scheme.surface)
                 .windowInsetsPadding(
                     WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                        .only(WindowInsetsSides.Bottom)
+                        .only(WindowInsetsSides.Bottom),
                 )
                 .height(64.dp)
                 .selectableGroup(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppTab.entries.forEach { entry ->
-                key(entry) {
-                    val isSelected = entry.ordinal == selectedIndex
-                    val (outlined, filled) = tabIcons(entry)
+            items.forEachIndexed { index, item ->
+                key(item.title) {
+                    val isSelected = index == selectedIndex
                     val source = remember { MutableInteractionSource() }
                     val tint = if (isSelected) scheme.accent else scheme.onSurfaceVariant
                     Column(
@@ -1003,18 +822,18 @@ class MainActivity : ComponentActivity() {
                                 interactionSource = source,
                                 indication = null,
                                 enabled = true,
-                                role = Role.Tab
-                            ) { onSelect(entry.ordinal) }
+                                role = Role.Tab,
+                            ) { onSelect(index) }
                             .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         CouiIcon(
                             modifier = Modifier.size(24.dp),
-                            imageVector = if (isSelected) filled else outlined,
+                            imageVector = if (isSelected) item.selectedIcon else item.icon,
                             contentDescription = null,
-                            tint = tint
+                            tint = tint,
                         )
-                        Text(text = entry.label, kind = CouiTextKind.GroupTitle, color = tint)
+                        Text(text = item.title, kind = CouiTextKind.GroupTitle, color = tint)
                     }
                 }
             }
@@ -1032,7 +851,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun rememberDialogMaterial(
-        dark: Boolean = CouiTheme.isDark
+        dark: Boolean = CouiTheme.isDark,
     ): Pair<CouiDialogMaterial?, CouiBackdrop?> {
         val backdrop = rememberCouiWindowBackdrop()
         val material = if (CouiDialogDefaults.isMaterialSupported() && backdrop != null) {
@@ -1047,13 +866,13 @@ class MainActivity : ComponentActivity() {
         CouiPageDefaults.rowPadding + CouiPageDefaults.iconSize + CouiPageDefaults.iconSpacing
 
     @Composable
-    private fun Chevron() {
+    private fun Chevron(enabled: Boolean = true) {
         val colors = CouiPageDefaults.themeColors()
         CouiIcon(
             modifier = Modifier.padding(start = 4.dp).size(18.dp),
             imageVector = CouiIcons.Outlined.Next,
             contentDescription = null,
-            tint = colors.summary
+            tint = if (enabled) colors.summary else colors.disabled,
         )
     }
 
@@ -1071,7 +890,7 @@ class MainActivity : ComponentActivity() {
         dark: Boolean = CouiTheme.isDark,
         position: GroupItemPosition = GroupItemPosition.SINGLE,
         onClick: (() -> Unit)? = null,
-        trailing: @Composable () -> Unit = {}
+        trailing: @Composable () -> Unit = {},
     ) {
         val colors = CouiPageDefaults.themeColors()
         Item(
@@ -1083,16 +902,18 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.size(CouiPageDefaults.iconSize),
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (enabled) colors.title else colors.disabled
+                    tint = if (enabled) colors.title else colors.disabled,
                 )
             },
-            summary = if (summary == null) null else {
+            summary = if (summary == null) {
+                null
+            } else {
                 {
                     Text(
                         text = summary,
                         kind = CouiTextKind.ItemSummary,
                         color = if (enabled) colors.summary else colors.disabled,
-                        textAlign = TextAlign.Start
+                        textAlign = TextAlign.Start,
                     )
                 }
             },
@@ -1100,13 +921,13 @@ class MainActivity : ComponentActivity() {
             onClick = onClick,
             enabled = enabled,
             dark = dark,
-            contentPadding = groupItemContentPadding(position)
+            contentPadding = groupItemContentPadding(position),
         ) {
             Text(
                 text = title,
                 kind = CouiTextKind.ItemTitle,
                 color = if (enabled) colors.title else colors.disabled,
-                textAlign = TextAlign.Start
+                textAlign = TextAlign.Start,
             )
         }
     }
@@ -1116,9 +937,10 @@ class MainActivity : ComponentActivity() {
         icon: ImageVector,
         title: String,
         checked: Boolean,
+        summary: String? = null,
         enabled: Boolean = true,
         position: GroupItemPosition = GroupItemPosition.SINGLE,
-        onCheckedChange: (Boolean) -> Unit
+        onCheckedChange: (Boolean) -> Unit,
     ) {
         val dark = CouiTheme.isDark
         val view = LocalView.current
@@ -1133,7 +955,7 @@ class MainActivity : ComponentActivity() {
                     interactionSource = source,
                     indication = null,
                     enabled = enabled,
-                    role = Role.Switch
+                    role = Role.Switch,
                 ) { target ->
                     view.performCouiHapticFeedback(CouiHapticFeedback.Switch)
                     onCheckedChange(target)
@@ -1143,27 +965,40 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.size(CouiPageDefaults.iconSize),
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (enabled) colors.title else colors.disabled
+                    tint = if (enabled) colors.title else colors.disabled,
                 )
+            },
+            summary = if (summary == null) {
+                null
+            } else {
+                {
+                    Text(
+                        text = summary,
+                        kind = CouiTextKind.ItemSummary,
+                        color = if (enabled) colors.summary else colors.disabled,
+                        textAlign = TextAlign.Start,
+                    )
+                }
             },
             trailing = {
                 Switch(
+                    modifier = Modifier.padding(start = 16.dp),
                     checked = checked,
                     onCheckedChange = null,
                     onDragCheckedChange = onCheckedChange,
                     interactionSource = source,
-                    enabled = enabled
+                    enabled = enabled,
                 )
             },
             enabled = enabled,
             dark = dark,
-            contentPadding = groupItemContentPadding(position)
+            contentPadding = groupItemContentPadding(position),
         ) {
             Text(
                 text = title,
                 kind = CouiTextKind.ItemTitle,
                 color = if (enabled) colors.title else colors.disabled,
-                textAlign = TextAlign.Start
+                textAlign = TextAlign.Start,
             )
         }
     }
@@ -1171,49 +1006,47 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun CouiProgressIndicator(progress: Float) {
         val clamped = progress.coerceIn(0f, 1f)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            CouiProgressBarWidget(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(24.dp),
-                progress = clamped,
-                playing = true,
-                onSeek = null,
-                showConicLight = CouiTheme.isDark,
-                thickness = 6.dp
-            )
+        val dark = CouiTheme.isDark
+        val conicResult = if (dark) {
+            remember { runCatching { CouiConicProgressRenderer() } }
         } else {
-            val scheme = CouiTheme.colorScheme
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CouiCapsuleShape)
-                    .background(scheme.onSurface.copy(alpha = 0.12f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(clamped)
-                        .fillMaxHeight()
-                        .background(scheme.controlAccent)
-                )
-            }
+            null
         }
+        val conicRenderer = conicResult?.getOrNull()
+        LaunchedEffect(conicResult) {
+            val error = conicResult?.exceptionOrNull() ?: return@LaunchedEffect
+            Log.e("SharkUI", "CouiConicProgressRenderer init failed", error)
+        }
+        CouiProgressBarWidget(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(24.dp)
+                .semantics { contentDescription = "下载进度 ${(clamped * 100).toInt()}%" },
+            progress = clamped,
+            playing = true,
+            onSeek = null,
+            renderer = conicRenderer,
+            showConicLight = dark && conicRenderer != null,
+            thickness = 6.dp,
+        )
     }
 
     @Composable
     private fun DialogBody(text: String, monospace: Boolean = false) {
         val scheme = CouiTheme.colorScheme
         val style = CouiTheme.typography.body.let {
-            if (monospace) it.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp)
-            else it.copy(fontSize = 14.sp, lineHeight = 21.sp)
-        }
+            if (monospace) {
+                it.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp)
+            } else {
+                it.copy(fontSize = 14.sp, lineHeight = 21.sp)
+            }
+        }.copy(color = scheme.onSurface)
+        val chunks = remember(text) { chunkText(text) }
         SelectionContainer {
-            Box(modifier = Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-                BasicText(
-                    text = text,
-                    style = style.copy(color = scheme.onSurface)
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                chunks.forEach { chunk ->
+                    BasicText(text = chunk, style = style)
+                }
             }
         }
     }
@@ -1228,131 +1061,76 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(vertical = 12.dp)
+                .padding(vertical = 12.dp),
         )
     }
 
     /* ===== Dialogs ===== */
 
-    private fun installApk(file: File): Boolean {
-        if (!packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(this, "请允许安装未知应用后再次点击安装", Toast.LENGTH_LONG).show()
-            runCatching {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:$packageName")
-                    )
-                )
-            }
-            return false
-        }
-        return runCatching {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-            true
-        }.getOrElse {
-            updateError = "无法启动安装器：${it.message}"
-            false
-        }
-    }
-
     @Composable
     private fun UpdateDialog() {
-        var lastInfo by remember { mutableStateOf(pendingUpdate) }
-        if (pendingUpdate != null) lastInfo = pendingUpdate
+        var lastInfo by remember { mutableStateOf(vm.pendingUpdate) }
+        if (vm.pendingUpdate != null) lastInfo = vm.pendingUpdate
         val info = lastInfo ?: return
-        val scope = rememberCoroutineScope()
-        val context = LocalContext.current
         val uriHandler = LocalUriHandler.current
         val scheme = CouiTheme.colorScheme
         val errorColor = if (CouiTheme.isDark) CouiColor.Night.RED else CouiColor.Day.RED
         val placement = rememberDialogPlacement()
         val (material, backdrop) = rememberDialogMaterial()
         Dialog(
-            onDismissRequest = { if (!updateDownloading) updateDialogVisible = false },
+            onDismissRequest = vm::dismissUpdateDialog,
             title = "发现新版本 ${info.version}",
             placement = placement,
             confirmAction = CouiDialogAction(
                 text = when {
-                    updateDownloading -> "下载中 ${(updateProgress * 100).toInt()}%"
-                    pendingApk != null -> "安装"
+                    vm.updateDownloading -> "下载中 ${(vm.updateProgress * 100).toInt()}%"
+                    vm.pendingApk != null -> "安装"
                     else -> "立即更新"
                 },
-                onClick = {
-                    val ready = pendingApk
-                    if (ready != null) {
-                        if (installApk(ready)) updateDialogVisible = false
-                    } else {
-                        updateDownloading = true
-                        updateError = null
-                        updateProgress = 0f
-                        scope.launch {
-                            val result = runCatching {
-                                UpdateChecker.download(context, info) { p -> updateProgress = p }
-                            }
-                            updateDownloading = false
-                            result.onSuccess { file ->
-                                if (!UpdateChecker.verifySignature(context, file)) {
-                                    file.delete()
-                                    updateError = "安装包签名与当前应用不一致"
-                                } else {
-                                    pendingApk = file
-                                    if (installApk(file)) updateDialogVisible = false
-                                }
-                            }.onFailure {
-                                updateError = it.message ?: "下载失败"
-                            }
-                        }
-                    }
-                },
-                enabled = !updateDownloading,
-                style = CouiDialogActionStyle.Primary
+                onClick = { vm.onUpdateConfirmClick(info) },
+                enabled = !vm.updateDownloading,
+                style = CouiDialogActionStyle.Primary,
             ),
             dismissAction = CouiDialogAction(
                 text = "稍后",
-                onClick = { updateDialogVisible = false },
-                enabled = !updateDownloading
+                onClick = vm::dismissUpdateDialog,
+                enabled = !vm.updateDownloading,
             ),
             material = material,
             backdrop = backdrop,
-            visible = updateDialogVisible
+            visible = vm.updateDialogVisible,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = CouiDialogDefaults.contentPadding)
+                    .padding(horizontal = CouiDialogDefaults.contentPadding),
             ) {
                 Text(
                     text = "当前 ${BuildConfig.VERSION_NAME}  ·  来源 ${info.source}",
                     kind = CouiTextKind.ItemSummary,
                     color = scheme.onSurfaceVariant,
-                    textAlign = TextAlign.Start
+                    textAlign = TextAlign.Start,
                 )
-                if (updateDownloading) {
+                if (vm.updateDownloading) {
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "正在下载 ${(updateProgress * 100).toInt()}%",
+                        text = "正在下载 ${(vm.updateProgress * 100).toInt()}%",
                         kind = CouiTextKind.ItemSummary,
                         color = scheme.onSurface,
-                        textAlign = TextAlign.Start
+                        textAlign = TextAlign.Start,
                     )
                     Spacer(Modifier.height(6.dp))
-                    CouiProgressIndicator(updateProgress)
+                    CouiProgressIndicator(vm.updateProgress)
                 } else {
                     Spacer(Modifier.height(12.dp))
                     DialogBody(info.changelog.ifBlank { "无更新说明" })
-                    updateError?.let {
+                    vm.updateError?.let {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = it,
                             kind = CouiTextKind.ItemSummary,
                             color = errorColor,
-                            textAlign = TextAlign.Start
+                            textAlign = TextAlign.Start,
                         )
                         DialogLink("打开浏览器下载") { uriHandler.openUri(info.pageUrl) }
                     }
@@ -1366,36 +1144,36 @@ class MainActivity : ComponentActivity() {
         val placement = rememberDialogPlacement()
         val (material, backdrop) = rememberDialogMaterial()
         Dialog(
-            onDismissRequest = { showDonate = false },
+            onDismissRequest = { vm.showDonate = false },
             title = "支持开发者",
             placement = placement,
             confirmAction = CouiDialogAction(
                 text = "关闭",
-                onClick = { showDonate = false },
-                style = CouiDialogActionStyle.Primary
+                onClick = { vm.showDonate = false },
+                style = CouiDialogActionStyle.Primary,
             ),
             material = material,
             backdrop = backdrop,
-            visible = showDonate
+            visible = vm.showDonate,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = CouiDialogDefaults.contentPadding)
+                    .padding(horizontal = CouiDialogDefaults.contentPadding),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     DonateQr(
                         label = "微信赞赏",
                         assetPath = "donate/wechat.png",
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     )
                     DonateQr(
                         label = "支付宝",
                         assetPath = "donate/alipay.png",
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -1404,74 +1182,82 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun DonateQr(label: String, assetPath: String, modifier: Modifier = Modifier) {
-        val context = LocalContext.current
-        val bitmap = remember(assetPath) {
-            runCatching {
-                context.assets.open(assetPath).use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
-            }.getOrNull()
+        val bitmap by produceState<ImageBitmap?>(initialValue = null, assetPath) {
+            value = vm.loadQrBitmap(assetPath)
         }
+        val qrShape = remember { CouiShape(14.dp, 2f) }
         Column(
             modifier = modifier,
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (bitmap != null) {
+            val loadedBitmap = bitmap
+            if (loadedBitmap != null) {
                 Image(
-                    bitmap = bitmap,
+                    bitmap = loadedBitmap,
                     contentDescription = label,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .clip(CouiShape(14.dp, 2f))
+                        .clip(qrShape),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(qrShape)
+                        .background(CouiTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
                 )
             }
             Text(
                 text = label,
                 kind = CouiTextKind.ItemSummary,
-                color = CouiTheme.colorScheme.onSurfaceVariant
+                color = CouiTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 
     @Composable
     private fun LicenseDetailDialog() {
-        var lastItem by remember { mutableStateOf(aboutLicense) }
-        if (aboutLicense != null) lastItem = aboutLicense
+        var lastItem by remember { mutableStateOf(vm.aboutLicense) }
+        if (vm.aboutLicense != null) lastItem = vm.aboutLicense
         val item = lastItem ?: return
-        val context = LocalContext.current
         val uriHandler = LocalUriHandler.current
         val scheme = CouiTheme.colorScheme
         val accent = scheme.accent
         val placement = rememberDialogPlacement()
         val (material, backdrop) = rememberDialogMaterial()
-        val contents = remember(item) {
-            item.licenses.map { license ->
+        val contents by produceState<List<Pair<LicenseText, String?>>?>(initialValue = null, item) {
+            value = item.licenses.map { license ->
                 val body = license.content?.takeIf { it.isNotBlank() }
-                    ?: license.asset?.let { asset ->
-                        runCatching {
-                            context.assets.open(asset).bufferedReader().use { it.readText() }
-                        }.getOrNull()
-                    }
+                    ?: license.asset?.let { vm.readLicenseAsset(it) }
                 license to body
             }
         }
+        val monoStyle = CouiTheme.typography.body.copy(
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = scheme.onSurface,
+        )
         Dialog(
-            onDismissRequest = { aboutLicense = null },
+            onDismissRequest = { vm.aboutLicense = null },
             title = item.name,
             placement = placement,
             confirmAction = CouiDialogAction(
                 text = "关闭",
-                onClick = { aboutLicense = null },
-                style = CouiDialogActionStyle.Primary
+                onClick = { vm.aboutLicense = null },
+                style = CouiDialogActionStyle.Primary,
             ),
             material = material,
             backdrop = backdrop,
-            visible = aboutLicense != null
+            visible = vm.aboutLicense != null,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = CouiDialogDefaults.contentPadding)
+                    .padding(horizontal = CouiDialogDefaults.contentPadding),
             ) {
                 if (item.licenses.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1479,34 +1265,42 @@ class MainActivity : ComponentActivity() {
                     }
                     Spacer(Modifier.height(12.dp))
                 }
+                val loaded = contents
                 SelectionContainer {
-                    Box(modifier = Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            if (contents.isEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        when {
+                            loaded == null -> {
+                                Text(
+                                    text = "正在加载许可证文本…",
+                                    kind = CouiTextKind.ItemSummary,
+                                    color = scheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Start,
+                                )
+                            }
+                            loaded.isEmpty() -> {
                                 Text(
                                     text = "未声明许可证文本",
                                     kind = CouiTextKind.ItemSummary,
                                     color = scheme.onSurface,
-                                    textAlign = TextAlign.Start
+                                    textAlign = TextAlign.Start,
                                 )
                             }
-                            contents.forEach { (license, body) ->
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = license.name,
-                                        kind = CouiTextKind.ItemTitle,
-                                        color = accent,
-                                        textAlign = TextAlign.Start
-                                    )
-                                    BasicText(
-                                        text = body ?: "未内置许可证文本",
-                                        style = CouiTheme.typography.body.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 12.sp,
-                                            lineHeight = 18.sp,
-                                            color = scheme.onSurface
+                            else -> {
+                                loaded.forEach { (license, body) ->
+                                    val chunks = remember(body) {
+                                        chunkText(body ?: "未内置许可证文本")
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = license.name,
+                                            kind = CouiTextKind.ItemTitle,
+                                            color = accent,
+                                            textAlign = TextAlign.Start,
                                         )
-                                    )
+                                        chunks.forEach { chunk ->
+                                            BasicText(text = chunk, style = monoStyle)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1519,13 +1313,115 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Composable
+    private fun HistoryDetailDialog(
+        entry: HistoryEntry?,
+        text: String,
+        onDismiss: () -> Unit,
+        onRequestDelete: (HistoryEntry) -> Unit,
+    ) {
+        var lastEntry by remember { mutableStateOf(entry) }
+        if (entry != null) lastEntry = entry
+        val displayEntry = lastEntry ?: return
+        val scheme = CouiTheme.colorScheme
+        val dark = CouiTheme.isDark
+        val deleteColor = if (dark) CouiColor.Night.RED else CouiColor.Day.RED
+        val placement = rememberDialogPlacement()
+        val (material, backdrop) = rememberDialogMaterial(dark)
+        val themeTint = CouiTheme.materialTintFor(dark)
+        val deleteColors = remember(deleteColor, dark, material != null, themeTint) {
+            val neutralLayer = if (dark) Color(0x1AFFFFFF) else Color(0x14000000)
+            val tinted = themeTint != Color.Unspecified && themeTint.alpha > 0f
+            val surface = when {
+                material == null || tinted -> neutralLayer
+                dark -> Color(0x33FFFFFF)
+                else -> Color(0xA6FFFFFF)
+            }
+            CouiButtonColors(
+                surface = surface,
+                content = deleteColor,
+                disabledSurface = neutralLayer,
+                disabledContent = deleteColor.copy(alpha = 0.38f),
+            )
+        }
+        val chunks = remember(text) { chunkText(text.ifEmpty { "暂无日志" }) }
+        val monoStyle = CouiTheme.typography.body.copy(
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = scheme.onSurface,
+        )
+        Dialog(
+            onDismissRequest = onDismiss,
+            title = "${displayEntry.startTime}  ${displayEntry.manager}",
+            placement = placement,
+            confirmAction = CouiDialogAction(
+                text = "确定",
+                onClick = onDismiss,
+                style = CouiDialogActionStyle.Primary,
+            ),
+            dismissAction = CouiDialogAction(
+                text = "删除",
+                onClick = { onRequestDelete(displayEntry) },
+                colors = deleteColors,
+            ),
+            material = material,
+            backdrop = backdrop,
+            visible = entry != null,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CouiDialogDefaults.contentPadding),
+            ) {
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        chunks.forEach { chunk ->
+                            BasicText(text = chunk, style = monoStyle)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun DeleteHistoryConfirmDialog() {
+        var lastTarget by remember { mutableStateOf(vm.deleteHistoryTarget) }
+        if (vm.deleteHistoryTarget != null) lastTarget = vm.deleteHistoryTarget
+        val target = lastTarget ?: return
+        val dark = CouiTheme.isDark
+        val deleteColor = if (dark) CouiColor.Night.RED else CouiColor.Day.RED
+        val placement = rememberDialogPlacement()
+        val (material, backdrop) = rememberDialogMaterial(dark)
+        Dialog(
+            visible = vm.deleteHistoryTarget != null,
+            onDismissRequest = vm::dismissDeleteHistoryConfirm,
+            title = "确认删除该历史记录？",
+            message = "${target.startTime} · ${target.manager}\n删除后对应的运行日志文件将无法恢复。",
+            placement = placement,
+            confirmAction = CouiDialogAction(
+                text = "删除",
+                onClick = vm::confirmDeleteHistory,
+                style = CouiDialogActionStyle.Primary,
+                colors = CouiDialogDefaults.primaryActionColors(deleteColor),
+            ),
+            dismissAction = CouiDialogAction(
+                text = "取消",
+                onClick = vm::dismissDeleteHistoryConfirm,
+            ),
+            material = material,
+            backdrop = backdrop,
+        )
+    }
+
     /* ===== Home ===== */
 
     @Composable
     private fun HomeScreen(
         inner: PaddingValues,
         listState: LazyListState,
-        behavior: CouiTopAppBarScrollBehavior
+        behavior: CouiTopAppBarScrollBehavior,
     ) {
         val density = LocalDensity.current
         val contentPadding = remember(behavior.state, inner, density) {
@@ -1537,26 +1433,27 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier
                 .fillMaxSize()
                 .consumeWindowInsets(inner),
-            contentPadding = contentPadding
+            contentPadding = contentPadding,
         ) {
-            item {
-                StatusCard(granted = binderReady && authorized)
+            item(key = "status") {
+                StatusCard(granted = vm.binderReady && vm.authorized)
             }
-            item {
+            item(key = "primary_action") {
                 PrimaryActionCard()
             }
-            item {
+            item(key = "entries") {
                 HomeEntriesCard()
             }
-            item {
+            item(key = "info") {
                 InfoCard(
-                    kernelVersion = kernelVersion,
-                    selected = exploit,
-                    choices = backendChoices,
-                    onSelect = { selectExploit(it) },
-                    deviceModel = deviceModel,
+                    kernelVersion = vm.kernelVersion,
+                    selected = vm.exploit,
+                    choices = vm.backendChoices,
+                    onSelect = vm::selectExploit,
+                    deviceModel = vm.deviceModel,
                     fingerprint = Build.FINGERPRINT,
-                    selinux = selinuxText
+                    selinux = vm.selinuxText,
+                    enabled = !vm.busy,
                 )
             }
         }
@@ -1566,17 +1463,17 @@ class MainActivity : ComponentActivity() {
     private fun StatusCard(granted: Boolean) {
         val dark = CouiTheme.isDark
         val colors = CouiPageDefaults.themeColors(dark)
-        val backendName = ShellChannels.current()?.label ?: "Stellar"
+        val backendName = vm.channelLabel
         val greenBg = if (dark) Color(0xFF142E1D) else Color(0xFFE3F9E8)
         val greenTint = if (dark) CouiColor.Night.GREEN else CouiColor.Day.GREEN
         val heroTitleStyle = rememberCouiTextStyle(CouiTextKind.HomeTitle).copy(
             fontSize = 24.sp,
             lineHeight = 30.sp,
-            color = colors.title
+            color = colors.title,
         )
         val subtitle = when {
             !granted -> "未连接到 $backendName，请授予权限"
-            ksuActive -> "已连接到 $backendName · KernelSU 已激活"
+            vm.ksuActive -> "已连接到 $backendName · KernelSU 已激活"
             else -> "已连接到 $backendName，可尝试越狱"
         }
         Group(colors = colors.copy(card = if (granted) greenBg else colors.card)) {
@@ -1585,20 +1482,20 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(start = 18.dp, top = 16.dp, end = 120.dp, bottom = 16.dp),
-                    contentAlignment = Alignment.TopStart
+                    contentAlignment = Alignment.TopStart,
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         BasicText(
                             text = if (granted) "$backendName 已授权" else "$backendName 未授权",
-                            style = heroTitleStyle
+                            style = heroTitleStyle,
                         )
                         BasicText(
                             text = subtitle,
                             style = CouiTheme.typography.body.copy(
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp,
-                                color = colors.title.copy(alpha = 0.78f)
-                            )
+                                color = colors.title.copy(alpha = 0.78f),
+                            ),
                         )
                     }
                 }
@@ -1606,13 +1503,13 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(end = 18.dp, bottom = 12.dp),
-                    contentAlignment = Alignment.BottomEnd
+                    contentAlignment = Alignment.BottomEnd,
                 ) {
                     CouiIcon(
                         modifier = Modifier.size(96.dp),
                         imageVector = ImageVector.vectorResource(R.drawable.ic_duotone_check_circle),
                         contentDescription = null,
-                        tint = if (granted) greenTint else colors.summary.copy(alpha = 0.35f)
+                        tint = if (granted) greenTint else colors.summary.copy(alpha = 0.35f),
                     )
                 }
             }
@@ -1621,13 +1518,13 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PrimaryActionCard() {
-        val appContext = exploit?.profile?.context == ExecutionContext.APP
+        val appContext = vm.exploit?.profile?.context == ExecutionContext.APP
         val label = when {
-            busy -> "运行中…"
+            vm.busy -> "运行中…"
             appContext -> "一键越狱（APP 上下文）"
-            !binderReady -> "Stellar 未运行（点击打开）"
-            !authorized -> "授权 Stellar / Shizuku"
-            ksuActive -> "校验 / 再次越狱"
+            !vm.binderReady -> "${vm.channelLabel} 未运行（点击打开）"
+            !vm.authorized -> "授权 Stellar / Shizuku"
+            vm.ksuActive -> "校验 / 再次越狱"
             else -> "一键越狱"
         }
         CouiButton(
@@ -1637,17 +1534,17 @@ class MainActivity : ComponentActivity() {
                 .padding(top = CouiPageDefaults.groupSpacing)
                 .height(50.dp),
             onClick = {
-                if (!busy) {
+                if (!vm.busy) {
                     when {
-                        appContext -> runFlow()
-                        !binderReady -> ShellChannels.openManager(this@MainActivity)
-                        !authorized -> ShellChannels.request(REQ_SHIZUKU)
-                        else -> runFlow()
+                        appContext -> vm.runFlow()
+                        !vm.binderReady -> ShellChannels.openManager(this@MainActivity)
+                        !vm.authorized -> ShellChannels.request(MainViewModel.REQ_SHIZUKU)
+                        else -> vm.runFlow()
                     }
                 }
             },
-            enabled = !busy,
-            style = CouiButtonStyle.Primary
+            enabled = !vm.busy,
+            style = CouiButtonStyle.Primary,
         ) {
             Text(text = label, kind = CouiTextKind.Button)
         }
@@ -1660,18 +1557,20 @@ class MainActivity : ComponentActivity() {
             DropdownItem(
                 icon = ImageVector.vectorResource(R.drawable.ic_duotone_tag),
                 title = "ROOT管理器",
-                values = managerChoices(),
-                selected = manager,
+                values = vm.managerChoices(),
+                selected = vm.manager,
                 label = { it.displayName },
-                position = GroupItemPosition.FIRST
-            ) { selectManager(it) }
+                position = GroupItemPosition.FIRST,
+                enabled = !vm.busy,
+                onSelect = vm::selectManager,
+            )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
                 icon = ImageVector.vectorResource(R.drawable.ic_duotone_extras),
                 title = "拓展功能",
                 position = GroupItemPosition.MIDDLE,
-                onClick = { pushRoute(AppRoute.EXTRAS) },
-                trailing = { Chevron() }
+                onClick = { vm.pushRoute(AppRoute.EXTRAS) },
+                trailing = { Chevron() },
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
@@ -1679,8 +1578,8 @@ class MainActivity : ComponentActivity() {
                 title = "使用手册",
                 summary = "首次使用、功能说明与异常处理",
                 position = GroupItemPosition.LAST,
-                onClick = { pushRoute(AppRoute.MANUAL) },
-                trailing = { Chevron() }
+                onClick = { vm.pushRoute(AppRoute.MANUAL) },
+                trailing = { Chevron() },
             )
         }
     }
@@ -1694,9 +1593,12 @@ class MainActivity : ComponentActivity() {
         label: (T) -> String,
         position: GroupItemPosition = GroupItemPosition.SINGLE,
         enabled: Boolean = true,
-        onSelect: (T) -> Unit
+        onSelect: (T) -> Unit,
     ) {
         var expanded by remember { mutableStateOf(false) }
+        LaunchedEffect(enabled) {
+            if (!enabled && expanded) expanded = false
+        }
         val anchor = rememberCouiMenuAnchor()
         val source = remember { MutableInteractionSource() }
         val colors = CouiPageDefaults.themeColors()
@@ -1712,20 +1614,22 @@ class MainActivity : ComponentActivity() {
                         indication = null,
                         enabled = enabled,
                         role = Role.Button,
-                        onClick = { anchor.open { expanded = true } }
+                        onClick = { anchor.open { expanded = true } },
                     ),
                 icon = {
                     CouiIcon(
                         modifier = Modifier.size(CouiPageDefaults.iconSize),
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (enabled) colors.title else colors.disabled
+                        tint = if (enabled) colors.title else colors.disabled,
                     )
                 },
                 trailing = {
                     Row(
-                        modifier = Modifier.widthIn(max = 160.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .padding(start = 16.dp)
+                            .widthIn(max = 160.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = label(selected),
@@ -1733,25 +1637,25 @@ class MainActivity : ComponentActivity() {
                             color = if (enabled) colors.summary else colors.disabled,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         CouiIcon(
                             modifier = Modifier.padding(start = 4.dp).size(18.dp),
                             imageVector = CouiIcons.Outlined.Popup,
                             contentDescription = null,
-                            tint = if (enabled) colors.summary else colors.disabled
+                            tint = if (enabled) colors.summary else colors.disabled,
                         )
                     }
                 },
                 enabled = enabled,
                 dark = dark,
-                contentPadding = groupItemContentPadding(position)
+                contentPadding = groupItemContentPadding(position),
             ) {
                 Text(
                     text = title,
                     kind = CouiTextKind.ItemTitle,
                     color = if (enabled) colors.title else colors.disabled,
-                    textAlign = TextAlign.Start
+                    textAlign = TextAlign.Start,
                 )
             }
             Menu(
@@ -1763,7 +1667,7 @@ class MainActivity : ComponentActivity() {
                     onSelect(item.value)
                     expanded = false
                 },
-                anchor = anchor
+                anchor = anchor,
             )
         }
     }
@@ -1776,7 +1680,8 @@ class MainActivity : ComponentActivity() {
         onSelect: (BackendProfileMatch) -> Unit,
         deviceModel: String,
         fingerprint: String,
-        selinux: String
+        selinux: String,
+        enabled: Boolean,
     ) {
         val colors = CouiPageDefaults.themeColors()
         Group(title = "设备信息", colors = colors) {
@@ -1784,7 +1689,7 @@ class MainActivity : ComponentActivity() {
                 icon = ImageVector.vectorResource(R.drawable.ic_duotone_kernel),
                 title = "内核版本",
                 summary = kernelVersion,
-                position = GroupItemPosition.FIRST
+                position = GroupItemPosition.FIRST,
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             if (choices.size > 1) {
@@ -1795,14 +1700,15 @@ class MainActivity : ComponentActivity() {
                     selected = selected ?: choices.first(),
                     label = { it.displayLabel },
                     position = GroupItemPosition.MIDDLE,
-                    onSelect = onSelect
+                    enabled = enabled,
+                    onSelect = onSelect,
                 )
             } else {
                 SettingItem(
                     icon = ImageVector.vectorResource(R.drawable.ic_duotone_exploit),
                     title = "提权后端",
                     summary = selected?.displayLabel ?: "当前机型不支持",
-                    position = GroupItemPosition.MIDDLE
+                    position = GroupItemPosition.MIDDLE,
                 )
             }
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
@@ -1810,21 +1716,21 @@ class MainActivity : ComponentActivity() {
                 icon = ImageVector.vectorResource(R.drawable.ic_duotone_phone),
                 title = "设备型号",
                 summary = deviceModel,
-                position = GroupItemPosition.MIDDLE
+                position = GroupItemPosition.MIDDLE,
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
                 icon = ImageVector.vectorResource(R.drawable.ic_duotone_fingerprint),
                 title = "系统指纹",
                 summary = fingerprint,
-                position = GroupItemPosition.MIDDLE
+                position = GroupItemPosition.MIDDLE,
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
                 icon = ImageVector.vectorResource(R.drawable.ic_duotone_selinux),
                 title = "SELinux 状态",
                 summary = selinux,
-                position = GroupItemPosition.LAST
+                position = GroupItemPosition.LAST,
             )
         }
     }
@@ -1837,61 +1743,35 @@ class MainActivity : ComponentActivity() {
         val listState = rememberLazyListState()
         val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(listState)
         val density = LocalDensity.current
-        val postJailbreakRows = buildList<@Composable (GroupItemPosition) -> Unit> {
-            if (exploit != null) {
-                add { pos ->
-                    SettingSwitchItem(
-                        icon = ImageVector.vectorResource(R.drawable.ic_duotone_restart),
-                        title = "越狱后软重启",
-                        checked = softRebootAfter,
-                        position = pos,
-                        onCheckedChange = { updateSoftRebootAfter(it) }
-                    )
-                }
-                if (softRebootAfter) {
-                    add { pos ->
-                        DropdownItem(
-                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_clock),
-                            title = "软重启时间",
-                            values = softRebootDelays,
-                            selected = softRebootDelayMin,
-                            label = { softRebootDelayLabel(it) },
-                            position = pos,
-                            onSelect = { updateSoftRebootDelay(it) }
-                        )
-                    }
-                }
-                add { pos ->
-                    SettingSwitchItem(
-                        icon = ImageVector.vectorResource(R.drawable.ic_duotone_clean),
-                        title = "越狱后清理模块目录",
-                        checked = cleanModulesAfter,
-                        position = pos,
-                        onCheckedChange = { updateCleanModules(it) }
-                    )
-                }
-            }
+        val hasExploit = vm.exploit != null
+        val controlsEnabled = hasExploit && !vm.busy
+        val postFooter = if (hasExploit) {
+            "软重启会重启 Zygote 以恢复完整应用上下文；清理模块目录将在越狱验证通过后清空 /data/adb/modules*。"
+        } else {
+            "当前机型或内核暂无匹配的提权后端，越狱后操作与内核扩展暂不可用。"
         }
         val runtimeRows = buildList<@Composable (GroupItemPosition) -> Unit> {
-            if (exploit != null && supportsSusfs()) {
+            if (hasExploit && vm.supportsSusfs()) {
                 add { pos ->
                     SettingSwitchItem(
                         icon = ImageVector.vectorResource(R.drawable.ic_duotone_extension),
                         title = "SUSFS 支持",
-                        checked = susfsSupport,
+                        checked = vm.susfsSupport,
+                        enabled = !vm.busy,
                         position = pos,
-                        onCheckedChange = { updateSusfsSupport(it) }
+                        onCheckedChange = vm::updateSusfsSupport,
                     )
                 }
             }
-            if (exploit != null && supportsVfs()) {
+            if (hasExploit && vm.supportsVfs()) {
                 add { pos ->
                     SettingSwitchItem(
                         icon = ImageVector.vectorResource(R.drawable.ic_duotone_vfs),
                         title = "VFS 支持",
-                        checked = vfsSupport,
+                        checked = vm.vfsSupport,
+                        enabled = !vm.busy,
                         position = pos,
-                        onCheckedChange = { updateVfsSupport(it) }
+                        onCheckedChange = vm::updateVfsSupport,
                     )
                 }
             }
@@ -1903,19 +1783,12 @@ class MainActivity : ComponentActivity() {
             containerColor = colors.background,
             topBar = {
                 LargeTopAppBar(
-                    title = {
-                        BasicText(
-                            text = "拓展功能",
-                            style = LocalCouiTextStyle.current,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
+                    title = { TopBarTitle("拓展功能") },
                     navigationIcon = { CouiBackButton(onBack) },
                     scrollBehavior = behavior,
-                    colors = CouiTopAppBarDefaults.colors(titleColor = colors.title)
+                    colors = CouiTopAppBarDefaults.colors(titleColor = colors.title),
                 )
-            }
+            },
         ) { inner ->
             val contentPadding = remember(behavior.state, inner, density) {
                 behavior.state.contentPadding(inner, density).plus(top = 4.dp, bottom = 16.dp)
@@ -1926,21 +1799,47 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier
                     .fillMaxSize()
                     .consumeWindowInsets(inner),
-                contentPadding = contentPadding
+                contentPadding = contentPadding,
             ) {
-                if (postJailbreakRows.isNotEmpty()) {
-                    item {
-                        Group(title = "越狱后操作", colors = colors) {
-                            postJailbreakRows.forEachIndexed { index, row ->
-                                if (index > 0) Divider(startIndent = itemDividerIndent(), color = colors.divider)
-                                row(groupPosition(index, postJailbreakRows.size))
-                            }
-                        }
+                item(key = "post_jailbreak") {
+                    Group(title = "越狱后操作", footer = postFooter, colors = colors) {
+                        SettingSwitchItem(
+                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_restart),
+                            title = "越狱后软重启",
+                            checked = vm.softRebootAfter,
+                            enabled = controlsEnabled,
+                            position = GroupItemPosition.FIRST,
+                            onCheckedChange = vm::updateSoftRebootAfter,
+                        )
+                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        DropdownItem(
+                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_clock),
+                            title = "软重启时间",
+                            values = vm.softRebootDelays,
+                            selected = vm.softRebootDelayMin,
+                            label = vm::softRebootDelayLabel,
+                            enabled = controlsEnabled && vm.softRebootAfter,
+                            position = GroupItemPosition.MIDDLE,
+                            onSelect = vm::updateSoftRebootDelay,
+                        )
+                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        SettingSwitchItem(
+                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_clean),
+                            title = "越狱后清理模块目录",
+                            checked = vm.cleanModulesAfter,
+                            enabled = controlsEnabled,
+                            position = GroupItemPosition.LAST,
+                            onCheckedChange = vm::updateCleanModules,
+                        )
                     }
                 }
                 if (runtimeRows.isNotEmpty()) {
-                    item {
-                        Group(title = "运行与兼容", colors = colors) {
+                    item(key = "runtime_compat") {
+                        Group(
+                            title = "运行与兼容",
+                            footer = "在越狱完成后按当前内核自动加载随包分发的 SUSFS / Hybrid Mount 内核模块。",
+                            colors = colors,
+                        ) {
                             runtimeRows.forEachIndexed { index, row ->
                                 if (index > 0) Divider(startIndent = itemDividerIndent(), color = colors.divider)
                                 row(groupPosition(index, runtimeRows.size))
@@ -1956,17 +1855,14 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun ManualPage(onBack: () -> Unit) {
-        val context = LocalContext.current
+        val context = LocalContext.current.applicationContext
         val colors = CouiPageDefaults.themeColors()
         val listState = rememberLazyListState()
         val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(listState)
         val density = LocalDensity.current
-        val markdown = remember {
-            runCatching {
-                context.assets.open("manual.md").bufferedReader().use { it.readText() }
-            }.getOrElse { "# 使用手册\n\n手册内容读取失败。" }
+        val blocks by produceState(initialValue = ManualRepository.peekCached(), context) {
+            if (value == null) value = ManualRepository.load(context)
         }
-        val blocks = remember(markdown) { parseManualMarkdown(markdown) }
         val codeBackground = CouiTheme.colorScheme.onSurface.copy(alpha = 0.08f)
         Scaffold(
             modifier = Modifier
@@ -1975,39 +1871,53 @@ class MainActivity : ComponentActivity() {
             containerColor = colors.background,
             topBar = {
                 LargeTopAppBar(
-                    title = {
-                        BasicText(
-                            text = "使用手册",
-                            style = LocalCouiTextStyle.current,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
+                    title = { TopBarTitle("使用手册") },
                     navigationIcon = { CouiBackButton(onBack) },
                     scrollBehavior = behavior,
-                    colors = CouiTopAppBarDefaults.colors(titleColor = colors.title)
+                    colors = CouiTopAppBarDefaults.colors(titleColor = colors.title),
                 )
-            }
+            },
         ) { inner ->
             val contentPadding = remember(behavior.state, inner, density) {
                 behavior.state.contentPadding(inner, density).plus(
                     start = 20.dp,
                     top = 12.dp,
                     end = 20.dp,
-                    bottom = 24.dp
+                    bottom = 24.dp,
                 )
             }
-            LazyColumn(
-                state = listState,
-                overscrollEffect = rememberCouiOverscrollEffect(),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .consumeWindowInsets(inner),
-                contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                itemsIndexed(blocks) { _, block ->
-                    MdBlockView(block, codeBackground)
+            val loaded = blocks
+            if (loaded == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(contentPadding)
+                        .consumeWindowInsets(inner),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "正在加载使用手册…",
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    overscrollEffect = rememberCouiOverscrollEffect(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .consumeWindowInsets(inner),
+                    contentPadding = contentPadding,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    itemsIndexed(
+                        items = loaded,
+                        key = { index, _ -> index },
+                        contentType = { _, block -> block::class.simpleName },
+                    ) { _, block ->
+                        MdBlockView(block, codeBackground)
+                    }
                 }
             }
         }
@@ -2019,7 +1929,7 @@ class MainActivity : ComponentActivity() {
     private fun LogScreen(
         inner: PaddingValues,
         listState: LazyListState,
-        behavior: CouiTopAppBarScrollBehavior
+        behavior: CouiTopAppBarScrollBehavior,
     ) {
         val scheme = CouiTheme.colorScheme
         val density = LocalDensity.current
@@ -2028,41 +1938,59 @@ class MainActivity : ComponentActivity() {
                 start = CouiPageDefaults.horizontalMargin,
                 top = 8.dp,
                 end = CouiPageDefaults.horizontalMargin,
-                bottom = 16.dp
+                bottom = 16.dp,
             )
         }
-        val state = logs.toList()
-        if (state.isEmpty()) {
+        val logs = vm.logs
+        if (logs.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .couiVerticalScroll(rememberScrollState())
                     .padding(contentPadding)
                     .consumeWindowInsets(inner),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     CouiIcon(
                         modifier = Modifier.size(40.dp),
                         imageVector = ImageVector.vectorResource(R.drawable.ic_duotone_logs),
                         contentDescription = null,
-                        tint = scheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        tint = scheme.onSurfaceVariant.copy(alpha = 0.45f),
                     )
                     Text(
                         text = "暂无日志",
                         kind = CouiTextKind.ItemSummary,
-                        color = scheme.onSurfaceVariant
+                        color = scheme.onSurfaceVariant,
                     )
                 }
             }
             return
         }
         var expandedId by remember { mutableStateOf<Long?>(null) }
-        LaunchedEffect(state.size) {
-            if (expandedId == null) listState.scrollToItem(state.lastIndex)
+        val lastLogId = logs.lastOrNull()?.id
+        val isNearBottom by remember {
+            derivedStateOf {
+                val total = listState.layoutInfo.totalItemsCount
+                if (total == 0) {
+                    true
+                } else {
+                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    lastVisible >= total - 4
+                }
+            }
+        }
+        LaunchedEffect(lastLogId) {
+            if (
+                lastLogId != null &&
+                expandedId == null &&
+                (isNearBottom || (listState.firstVisibleItemIndex == 0 && logs.size <= 2))
+            ) {
+                listState.scrollToItem(logs.lastIndex)
+            }
         }
         LazyColumn(
             state = listState,
@@ -2071,16 +1999,19 @@ class MainActivity : ComponentActivity() {
                 .fillMaxSize()
                 .consumeWindowInsets(inner),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(state, key = { it.id }) { item ->
-                val entry = remember(item.text) { SharkLogEntry.parse(item.text) }
+            items(
+                items = logs,
+                key = { it.id },
+                contentType = { "log" },
+            ) { item ->
                 LogEntryCard(
-                    entry = entry,
+                    entry = item.entry,
                     expanded = expandedId == item.id,
                     onToggle = {
                         expandedId = if (expandedId == item.id) null else item.id
-                    }
+                    },
                 )
             }
         }
@@ -2095,7 +2026,7 @@ class MainActivity : ComponentActivity() {
         val mono = CouiTheme.typography.body.copy(
             fontFamily = FontFamily.Monospace,
             fontSize = 11.sp,
-            lineHeight = 16.sp
+            lineHeight = 16.sp,
         )
         val (chipBg, chipFg) = when (entry.status) {
             SharkLogStatus.SUCCESS ->
@@ -2122,10 +2053,10 @@ class MainActivity : ComponentActivity() {
                     indication = null,
                     enabled = expandable,
                     role = Role.Button,
-                    onClick = onToggle
+                    onClick = onToggle,
                 )
                 .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BasicText(
@@ -2133,27 +2064,27 @@ class MainActivity : ComponentActivity() {
                     style = mono.copy(
                         color = colors.title,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
                     ),
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
                 CouiStatusTag(
                     label = entry.statusText,
                     backgroundColor = chipBg,
-                    contentColor = chipFg
+                    contentColor = chipFg,
                 )
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = entry.time,
                     kind = CouiTextKind.GroupTitle,
-                    color = colors.summary
+                    color = colors.summary,
                 )
                 entry.process?.let {
                     Text(text = "comm $it", kind = CouiTextKind.GroupTitle, color = colors.summary)
@@ -2172,7 +2103,7 @@ class MainActivity : ComponentActivity() {
                             .graphicsLayer { rotationZ = if (expanded) 270f else 90f },
                         imageVector = CouiIcons.Outlined.Next,
                         contentDescription = null,
-                        tint = colors.summary
+                        tint = colors.summary,
                     )
                 }
             }
@@ -2182,11 +2113,11 @@ class MainActivity : ComponentActivity() {
                         .fillMaxWidth()
                         .clip(CouiShape(10.dp, 2f))
                         .background(scheme.onSurface.copy(alpha = 0.05f))
-                        .padding(10.dp)
+                        .padding(10.dp),
                 ) {
                     BasicText(
                         text = entry.detail,
-                        style = mono.copy(color = colors.summary)
+                        style = mono.copy(color = colors.summary),
                     )
                 }
             }
@@ -2199,15 +2130,16 @@ class MainActivity : ComponentActivity() {
     private fun HistoryScreen(
         inner: PaddingValues,
         listState: LazyListState,
-        behavior: CouiTopAppBarScrollBehavior
+        behavior: CouiTopAppBarScrollBehavior,
     ) {
-        LaunchedEffect(Unit) { refreshHistory() }
-        val entries = historyEntries
+        LaunchedEffect(Unit) { vm.refreshHistory() }
+        val entries = vm.historyEntries
         val scheme = CouiTheme.colorScheme
         val density = LocalDensity.current
         val contentPadding = remember(behavior.state, inner, density) {
             behavior.state.contentPadding(inner, density).plus(top = 4.dp, bottom = 16.dp)
         }
+        var openFileName by remember { mutableStateOf<String?>(null) }
         if (entries.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -2215,22 +2147,22 @@ class MainActivity : ComponentActivity() {
                     .couiVerticalScroll(rememberScrollState())
                     .padding(contentPadding)
                     .consumeWindowInsets(inner),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     CouiIcon(
                         modifier = Modifier.size(40.dp),
                         imageVector = ImageVector.vectorResource(R.drawable.ic_duotone_history),
                         contentDescription = null,
-                        tint = scheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        tint = scheme.onSurfaceVariant.copy(alpha = 0.45f),
                     )
                     Text(
                         text = "暂无记录",
                         kind = CouiTextKind.ItemSummary,
-                        color = scheme.onSurfaceVariant
+                        color = scheme.onSurfaceVariant,
                     )
                 }
             }
@@ -2241,76 +2173,100 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier
                     .fillMaxSize()
                     .consumeWindowInsets(inner),
-                contentPadding = contentPadding
+                contentPadding = contentPadding,
             ) {
-                items(entries) { e ->
+                items(
+                    items = entries,
+                    key = { it.fileName },
+                    contentType = { "history" },
+                ) { e ->
                     HistoryEntryCard(
                         entry = e,
-                        onClick = {
-                            val name = e.fileName
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                val text = HistoryStore.read(applicationContext, name)
-                                withContext(Dispatchers.Main) {
-                                    historyDetailText = text
-                                    historyDetail = e
-                                }
+                        isOpen = openFileName == e.fileName,
+                        onOpenChange = { open ->
+                            openFileName = if (open) {
+                                e.fileName
+                            } else if (openFileName == e.fileName) {
+                                null
+                            } else {
+                                openFileName
                             }
                         },
-                        onExport = { shareHistory(e) }
+                        onClick = { vm.openHistoryDetail(e) },
+                        onExport = { vm.shareHistory(e) },
                     )
                 }
             }
         }
     }
 
-    /* 条目右侧滑出导出操作；卡片本体使用 COUI 卡片配色与列表按压反馈。 */
+    /* 条目右侧滑出导出操作；揭示区域与卡片位移全部在绘制阶段完成，避免拖动重组。 */
     @Composable
-    private fun HistoryEntryCard(entry: HistoryEntry, onClick: () -> Unit, onExport: () -> Unit) {
+    private fun HistoryEntryCard(
+        entry: HistoryEntry,
+        isOpen: Boolean,
+        onOpenChange: (Boolean) -> Unit,
+        onClick: () -> Unit,
+        onExport: () -> Unit,
+    ) {
         val scheme = CouiTheme.colorScheme
         val colors = CouiPageDefaults.themeColors()
         val dark = CouiTheme.isDark
         val scope = rememberCoroutineScope()
-        val offset = remember { Animatable(0f) }
         val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
         val actionWidth = with(density) { 88.dp.toPx() }
+        val offset = remember(entry.fileName) { Animatable(if (isOpen) -actionWidth else 0f) }
+        var isDragging by remember(entry.fileName) { mutableStateOf(false) }
         val source = remember { MutableInteractionSource() }
         val statusColor = when (entry.result) {
             "SUCCESS" -> if (dark) CouiColor.Night.GREEN else CouiColor.Day.GREEN
             "FAIL" -> if (dark) CouiColor.Night.RED else CouiColor.Day.RED
             else -> colors.summary
         }
+        val tags = remember(entry.model, entry.kernel) { historyTags(entry) }
+        LaunchedEffect(isOpen, actionWidth) {
+            val target = if (isOpen) -actionWidth else 0f
+            if (!isDragging) {
+                offset.animateTo(target, CouiSwipeRevealDefaults.itemSettleSpec)
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = CouiPageDefaults.horizontalMargin)
-                .padding(top = 12.dp)
+                .padding(top = 12.dp),
         ) {
-            val reveal = (-offset.value).coerceIn(0f, actionWidth)
             Box(
-                modifier = Modifier.matchParentSize(),
-                contentAlignment = Alignment.CenterEnd
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawWithContent {
+                        val revealPx = (-offset.value).coerceIn(0f, actionWidth)
+                        if (revealPx > 0.5f) {
+                            clipRect(
+                                left = if (layoutDirection == LayoutDirection.Ltr) size.width - revealPx else 0f,
+                                right = if (layoutDirection == LayoutDirection.Ltr) size.width else revealPx,
+                            ) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.CenterEnd,
             ) {
                 Box(
                     modifier = Modifier
-                        .width(with(density) { reveal.toDp() })
+                        .width(88.dp)
                         .fillMaxHeight()
-                        .clipToBounds()
+                        .clip(CouiPageDefaults.shape)
+                        .background(scheme.accent)
+                        .clickable(enabled = isOpen) {
+                            onOpenChange(false)
+                            scope.launch { offset.animateTo(0f, CouiSwipeRevealDefaults.itemSettleSpec) }
+                            onExport()
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .width(88.dp)
-                            .fillMaxHeight()
-                            .clip(CouiPageDefaults.shape)
-                            .background(scheme.accent)
-                            .clickable {
-                                scope.launch { offset.animateTo(0f, CouiSwipeRevealDefaults.itemSettleSpec) }
-                                onExport()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "导出", kind = CouiTextKind.ItemTitle, color = scheme.onAccent)
-                    }
+                    Text(text = "导出", kind = CouiTextKind.ItemTitle, color = scheme.onAccent)
                 }
             }
             Column(
@@ -2323,45 +2279,59 @@ class MainActivity : ComponentActivity() {
                     .clickable(
                         interactionSource = source,
                         indication = null,
-                        role = Role.Button
+                        role = Role.Button,
                     ) {
                         if (offset.value < -1f) {
+                            onOpenChange(false)
                             scope.launch { offset.animateTo(0f, CouiSwipeRevealDefaults.itemSettleSpec) }
                         } else {
                             onClick()
                         }
                     }
-                    .pointerInput(entry.fileName) {
+                    .semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction("导出日志") {
+                                onExport()
+                                true
+                            },
+                        )
+                    }
+                    .pointerInput(entry.fileName, actionWidth) {
                         detectHorizontalDragGestures(
+                            onDragStart = { isDragging = true },
                             onDragEnd = {
-                                val target = if (offset.value < -actionWidth / 2f) -actionWidth else 0f
+                                isDragging = false
+                                val open = offset.value < -actionWidth / 2f
+                                val target = if (open) -actionWidth else 0f
+                                onOpenChange(open)
                                 scope.launch { offset.animateTo(target, CouiSwipeRevealDefaults.itemSettleSpec) }
                             },
                             onDragCancel = {
-                                scope.launch { offset.animateTo(0f, CouiSwipeRevealDefaults.itemSettleSpec) }
+                                isDragging = false
+                                val target = if (isOpen) -actionWidth else 0f
+                                scope.launch { offset.animateTo(target, CouiSwipeRevealDefaults.itemSettleSpec) }
                             },
                             onHorizontalDrag = { _, delta ->
                                 scope.launch {
                                     offset.snapTo((offset.value + delta).coerceIn(-actionWidth, 0f))
                                 }
-                            }
+                            },
                         )
                     }
-                    .padding(16.dp)
+                    .padding(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
                             text = entry.manager,
                             kind = CouiTextKind.ItemTitle,
                             color = colors.title,
                             maxLines = 1,
-                            overflow = TextOverflow.Clip,
+                            overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Start,
-                            modifier = Modifier.basicMarquee()
                         )
                         Text(
                             text = entry.exploit,
@@ -2369,24 +2339,23 @@ class MainActivity : ComponentActivity() {
                             color = colors.summary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Start
+                            textAlign = TextAlign.Start,
                         )
                         Text(
                             text = entry.startTime,
                             kind = CouiTextKind.ItemSummary,
                             color = colors.summary,
                             maxLines = 1,
-                            overflow = TextOverflow.Clip,
+                            overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Start,
-                            modifier = Modifier.basicMarquee()
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             val tagColors = listOf(
                                 scheme.accent to scheme.onAccent,
                                 scheme.accent.copy(alpha = 0.14f) to scheme.accent,
-                                scheme.onSurface.copy(alpha = 0.08f) to scheme.onSurfaceVariant
+                                scheme.onSurface.copy(alpha = 0.08f) to scheme.onSurfaceVariant,
                             )
-                            historyTags(entry).forEachIndexed { index, tag ->
+                            tags.forEachIndexed { index, tag ->
                                 val (bg, fg) = tagColors.getOrElse(index) { tagColors.last() }
                                 CouiStatusTag(label = tag, backgroundColor = bg, contentColor = fg)
                             }
@@ -2399,13 +2368,13 @@ class MainActivity : ComponentActivity() {
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.padding(start = 12.dp)
+                        modifier = Modifier.padding(start = 12.dp),
                     )
                     CouiIcon(
                         modifier = Modifier.padding(start = 4.dp).size(18.dp),
                         imageVector = CouiIcons.Outlined.Next,
                         contentDescription = null,
-                        tint = colors.summary
+                        tint = colors.summary,
                     )
                 }
             }
@@ -2418,113 +2387,22 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier
                 .clip(CouiShape(6.dp, 2f))
                 .background(backgroundColor)
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
             Text(
                 text = label,
                 kind = CouiTextKind.GroupTitle,
                 color = contentColor,
                 maxLines = 1,
-                overflow = TextOverflow.Clip
+                overflow = TextOverflow.Clip,
             )
-        }
-    }
-
-    @Composable
-    private fun HistoryDetailDialog(
-        entry: HistoryEntry?,
-        text: String,
-        onDismiss: () -> Unit,
-        onDelete: () -> Unit
-    ) {
-        var lastEntry by remember { mutableStateOf(entry) }
-        if (entry != null) lastEntry = entry
-        val displayEntry = lastEntry ?: return
-        val scheme = CouiTheme.colorScheme
-        val dark = CouiTheme.isDark
-        val deleteColor = if (dark) CouiColor.Night.RED else CouiColor.Day.RED
-        val placement = rememberDialogPlacement()
-        val (material, backdrop) = rememberDialogMaterial(dark)
-        Dialog(
-            onDismissRequest = onDismiss,
-            title = "${displayEntry.startTime}  ${displayEntry.manager}",
-            placement = placement,
-            confirmAction = CouiDialogAction(
-                text = "确定",
-                onClick = onDismiss,
-                style = CouiDialogActionStyle.Primary
-            ),
-            dismissAction = CouiDialogAction(
-                text = "删除",
-                onClick = onDelete,
-                colors = CouiButtonDefaults.secondaryColors(dark).copy(
-                    content = deleteColor,
-                    disabledContent = deleteColor.copy(alpha = 0.38f)
-                )
-            ),
-            material = material,
-            backdrop = backdrop,
-            visible = entry != null
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = CouiDialogDefaults.contentPadding)
-            ) {
-                SelectionContainer {
-                    Box(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                        BasicText(
-                            text = text.ifEmpty { "暂无日志" },
-                            style = CouiTheme.typography.body.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                color = scheme.onSurface
-                            )
-                        )
-                    }
-                }
-            }
         }
     }
 
     private fun historyTags(e: HistoryEntry): List<String> = listOfNotNull(
         e.model.takeIf { it.isNotBlank() },
-        e.kernel.takeIf { it.isNotBlank() }?.substringBefore('-')
+        e.kernel.takeIf { it.isNotBlank() }?.substringBefore('-'),
     )
-
-    /* Right-swipe export: copy the run log to cache/export and open the
-     * system share sheet through FileProvider. */
-    private fun shareHistory(entry: HistoryEntry) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val text = HistoryStore.read(applicationContext, entry.fileName)
-            val dir = File(cacheDir, "export").apply { mkdirs() }
-            val out = File(dir, entry.fileName)
-            out.writeText(text)
-            val uri = runCatching {
-                FileProvider.getUriForFile(
-                    applicationContext,
-                    "$packageName.fileprovider",
-                    out
-                )
-            }.getOrNull()
-            withContext(Dispatchers.Main) {
-                if (uri == null) {
-                    addLog("Failed to prepare log for sharing")
-                    return@withContext
-                }
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, "Shark log ${entry.startTime}")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                runCatching {
-                    startActivity(Intent.createChooser(send, "导出日志"))
-                }.onFailure { addLog("Failed to open share sheet: $it") }
-            }
-        }
-    }
 
     private fun historyValue(e: HistoryEntry): String {
         val dur = e.durationMs?.let { String.format(java.util.Locale.US, "%.1fs", it / 1000.0) }
@@ -2543,7 +2421,7 @@ class MainActivity : ComponentActivity() {
     private fun AboutHomeScreen(
         inner: PaddingValues,
         listState: LazyListState,
-        behavior: CouiTopAppBarScrollBehavior
+        behavior: CouiTopAppBarScrollBehavior,
     ) {
         val uriHandler = LocalUriHandler.current
         val colors = CouiPageDefaults.themeColors()
@@ -2560,7 +2438,7 @@ class MainActivity : ComponentActivity() {
                     summary = "在 GitHub 上查看源代码",
                     position = pos,
                     onClick = { uriHandler.openUri(PROJECT_URL) },
-                    trailing = { Chevron() }
+                    trailing = { Chevron() },
                 )
             },
             { pos ->
@@ -2570,7 +2448,7 @@ class MainActivity : ComponentActivity() {
                     summary = "加入 QQ 群",
                     position = pos,
                     onClick = { uriHandler.openUri("https://qun.qq.com/universal-share/share?ac=1&authKey=eE6%2FYVLY%2BFHI2Jp1Zl41xbKG8RF68rLFFsYyiVEX8jXZ8q1vUt%2Fx8qRNuVwXUX%2BN&busi_data=eyJncm91cENvZGUiOiIzMzIxNTgyNzMiLCJ0b2tlbiI6InF0dElWSE1oaFdIRVQzc3dEM2dkVEplR1FMKzdsQWI5Zm83cnBKVVdpdEtpZ2IyVDRHVzdFU3RtL2JpczdtdUUiLCJ1aW4iOiIzMzQ0ODI1NTI5In0%3D&data=Sk6L8EVerfFbnZ9vvaFh8A7VLTyPXMxQLGi5k745ItjvgiYSuIltQO8nDA6llZ0Y6MKw25z0LT3uMNGui0QJjQ&svctype=4&tempid=h5_group_info") },
-                    trailing = { Chevron() }
+                    trailing = { Chevron() },
                 )
             },
             { pos ->
@@ -2580,7 +2458,7 @@ class MainActivity : ComponentActivity() {
                     summary = "在 GitHub Issues 提交问题",
                     position = pos,
                     onClick = { uriHandler.openUri("$PROJECT_URL/issues") },
-                    trailing = { Chevron() }
+                    trailing = { Chevron() },
                 )
             },
             { pos ->
@@ -2589,8 +2467,8 @@ class MainActivity : ComponentActivity() {
                     title = "检查更新",
                     summary = "当前 v${BuildConfig.VERSION_NAME}",
                     position = pos,
-                    onClick = { checkForUpdatesManually() },
-                    trailing = { Chevron() }
+                    onClick = vm::checkForUpdatesManually,
+                    trailing = { Chevron() },
                 )
             },
             { pos ->
@@ -2599,8 +2477,8 @@ class MainActivity : ComponentActivity() {
                     title = "支持开发者",
                     summary = "微信 / 支付宝赞赏二维码",
                     position = pos,
-                    onClick = { showDonate = true },
-                    trailing = { Chevron() }
+                    onClick = { vm.showDonate = true },
+                    trailing = { Chevron() },
                 )
             },
             { pos ->
@@ -2609,10 +2487,10 @@ class MainActivity : ComponentActivity() {
                     title = "开放源代码许可",
                     summary = "查看本应用所使用的第三方开源库及其许可证信息",
                     position = pos,
-                    onClick = { pushRoute(AppRoute.LICENSES) },
-                    trailing = { Chevron() }
+                    onClick = { vm.pushRoute(AppRoute.LICENSES) },
+                    trailing = { Chevron() },
                 )
-            }
+            },
         )
         LazyColumn(
             state = listState,
@@ -2620,46 +2498,46 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier
                 .fillMaxSize()
                 .consumeWindowInsets(inner),
-            contentPadding = contentPadding
+            contentPadding = contentPadding,
         ) {
-            item {
+            item(key = "about_header") {
                 Group(colors = colors) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(64.dp)
                                 .clip(CouiShape(18.dp, 2f))
                                 .background(Color.White),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
                             Image(
                                 painter = painterResource(R.mipmap.ic_launcher_foreground),
                                 contentDescription = "Shark",
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(6.dp)
+                                    .padding(6.dp),
                             )
                         }
                         Text(
                             text = "Shark",
                             kind = CouiTextKind.TopBar,
-                            color = colors.title
+                            color = colors.title,
                         )
                         Text(
                             text = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                             kind = CouiTextKind.ItemSummary,
-                            color = colors.summary
+                            color = colors.summary,
                         )
                     }
                 }
             }
-            item {
+            item(key = "about_notice") {
                 Group(colors = colors) {
                     Item(
                         icon = {
@@ -2667,21 +2545,21 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.size(20.dp),
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_duotone_about),
                                 contentDescription = null,
-                                tint = scheme.accent
+                                tint = scheme.accent,
                             )
                         },
-                        onClick = { pushRoute(AppRoute.LICENSES) }
+                        onClick = { vm.pushRoute(AppRoute.LICENSES) },
                     ) {
                         Text(
                             text = "App 图标由本项目绘制；第三方组件版权归各自作者所有，完整许可见「开放源代码许可」。",
                             kind = CouiTextKind.ItemSummary,
                             color = colors.title,
-                            textAlign = TextAlign.Start
+                            textAlign = TextAlign.Start,
                         )
                     }
                 }
             }
-            item {
+            item(key = "about_links") {
                 Group(title = "项目与支持", colors = colors) {
                     linkRows.forEachIndexed { index, row ->
                         if (index > 0) Divider(startIndent = itemDividerIndent(), color = colors.divider)
@@ -2694,14 +2572,11 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun LicensesPage(onBack: () -> Unit) {
-        val context = LocalContext.current.applicationContext
         val colors = CouiPageDefaults.themeColors()
         val listState = rememberLazyListState()
         val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(listState)
         val density = LocalDensity.current
-        val libs by produceState(initialValue = Libs(emptyList(), emptySet()), context) {
-            value = withContext(Dispatchers.IO) { readBundledLibraries(context) }
-        }
+        LaunchedEffect(Unit) { vm.loadLicensesAsync() }
         val localItems = remember {
             localLicenses.map { entry ->
                 LicenseItem(
@@ -2709,12 +2584,12 @@ class MainActivity : ComponentActivity() {
                     author = entry.summary,
                     website = entry.url,
                     licenses = listOf(
-                        LicenseText(entry.licenseName, entry.url, asset = entry.asset)
-                    )
+                        LicenseText(entry.licenseName, entry.url, asset = entry.asset),
+                    ),
                 )
             }
         }
-        val libraryItems = remember(libs) { libs.libraries.map { it.toLicenseItem() } }
+        val libraryItems = vm.libraryItems
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -2722,19 +2597,12 @@ class MainActivity : ComponentActivity() {
             containerColor = colors.background,
             topBar = {
                 LargeTopAppBar(
-                    title = {
-                        BasicText(
-                            text = "开放源代码许可",
-                            style = LocalCouiTextStyle.current,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
+                    title = { TopBarTitle("开放源代码许可") },
                     navigationIcon = { CouiBackButton(onBack) },
                     scrollBehavior = behavior,
-                    colors = CouiTopAppBarDefaults.colors(titleColor = colors.title)
+                    colors = CouiTopAppBarDefaults.colors(titleColor = colors.title),
                 )
-            }
+            },
         ) { inner ->
             val contentPadding = remember(behavior.state, inner, density) {
                 behavior.state.contentPadding(inner, density).plus(top = 4.dp, bottom = 16.dp)
@@ -2745,29 +2613,29 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier
                     .fillMaxSize()
                     .consumeWindowInsets(inner),
-                contentPadding = contentPadding
+                contentPadding = contentPadding,
             ) {
-                item {
+                item(key = "local_licenses") {
                     Group(title = "本项目与附加组件", colors = colors) {
                         localItems.forEachIndexed { index, item ->
                             if (index > 0) Divider(color = colors.divider)
                             LicenseRow(
                                 item = item,
                                 position = groupPosition(index, localItems.size),
-                                onClick = { aboutLicense = item }
+                                onClick = { vm.aboutLicense = item },
                             )
                         }
                     }
                 }
                 if (libraryItems.isNotEmpty()) {
-                    item {
+                    item(key = "third_party_licenses") {
                         Group(title = "第三方依赖（${libraryItems.size}）", colors = colors) {
                             libraryItems.forEachIndexed { index, item ->
                                 if (index > 0) Divider(color = colors.divider)
                                 LicenseRow(
                                     item = item,
                                     position = groupPosition(index, libraryItems.size),
-                                    onClick = { aboutLicense = item }
+                                    onClick = { vm.aboutLicense = item },
                                 )
                             }
                         }
@@ -2784,7 +2652,7 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier
                 .clip(CouiShape(6.dp, 2f))
                 .background(scheme.accent.copy(alpha = 0.12f))
-                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
             Text(text = text, kind = CouiTextKind.GroupTitle, color = scheme.accent)
         }
@@ -2794,7 +2662,7 @@ class MainActivity : ComponentActivity() {
     private fun LicenseRow(
         item: LicenseItem,
         position: GroupItemPosition,
-        onClick: () -> Unit
+        onClick: () -> Unit,
     ) {
         val colors = CouiPageDefaults.themeColors()
         val hasSummary = !item.author.isNullOrBlank() || item.licenses.isNotEmpty()
@@ -2802,7 +2670,9 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier.defaultMinSize(minHeight = groupItemMinHeight(position)),
             onClick = onClick,
             contentPadding = groupItemContentPadding(position),
-            summary = if (!hasSummary) null else {
+            summary = if (!hasSummary) {
+                null
+            } else {
                 {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         item.author?.takeIf { it.isNotBlank() }?.let { author ->
@@ -2810,7 +2680,7 @@ class MainActivity : ComponentActivity() {
                                 text = author,
                                 kind = CouiTextKind.ItemSummary,
                                 color = colors.summary,
-                                textAlign = TextAlign.Start
+                                textAlign = TextAlign.Start,
                             )
                         }
                         if (item.licenses.isNotEmpty()) {
@@ -2827,255 +2697,17 @@ class MainActivity : ComponentActivity() {
                         text = version,
                         kind = CouiTextKind.ItemSummary,
                         color = colors.summary,
-                        maxLines = 1
+                        maxLines = 1,
                     )
                 }
-            }
+            },
         ) {
             Text(
                 text = item.name,
                 kind = CouiTextKind.ItemTitle,
                 color = colors.title,
-                textAlign = TextAlign.Start
+                textAlign = TextAlign.Start,
             )
         }
-    }
-    private fun addLog(line: String) {
-        Log.i("SharkBackend", line)
-        val stamp = timeFmt.format(java.util.Date())
-        if (line.startsWith("DG|")) {
-            runOnUiThread {
-                diagLines.add("$stamp  ${line.removePrefix("DG|")}")
-                if (diagLines.size > 2000) diagLines.subList(0, diagLines.size - 2000).clear()
-            }
-            return
-        }
-        var failed = false
-        val shown = if (line.startsWith("EV|")) {
-            val kv = line.removePrefix("EV|").split('|').mapNotNull {
-                val i = it.indexOf('='); if (i > 0) it.substring(0, i) to it.substring(i + 1) else null
-            }.toMap()
-            failed = kv["status"] == "fail" || kv["step"] == "dump"
-            val tag = when (kv["status"]) { "ok" -> "[+]"; "fail", "warn" -> "[-]"; else -> "[*]" }
-            buildString {
-                append(tag).append(' ').append(kv["phase"]).append('/').append(kv["step"])
-                kv["ms"]?.let { append(" ").append(it).append("ms") }
-                kv["detail"]?.takeIf { it.isNotBlank() }?.let { append(" ").append(it) }
-            }
-        } else line
-        runOnUiThread {
-            logs.add(SharkLogLine(nextLogId++, "$stamp  $shown"))
-            if (failed && diagLines.isNotEmpty()) {
-                diagLines.forEach { line ->
-                    logs.add(SharkLogLine(nextLogId++, line))
-                }
-                diagLines.clear()
-            }
-            if (logs.size > 4000) logs.removeRange(0, logs.size - 4000)
-        }
-    }
-
-    private fun refreshHistory() {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val entries = HistoryStore.list(applicationContext)
-            withContext(Dispatchers.Main) { historyEntries = entries }
-        }
-    }
-
-    private fun refreshAuth() {
-        authorized = ShellChannels.granted()
-    }
-
-    private fun refreshKsuAsync() {
-        if (ShellChannels.current() == null) return
-        lifecycleScope.launch(Dispatchers.IO) {
-            val active = controller.isManagerLive()
-            val se = DeviceInfo.mapSelinux(DeviceInfo.selinuxRaw())
-            withContext(Dispatchers.Main) {
-                ksuActive = active
-                selinuxText = se
-            }
-        }
-    }
-
-    private fun updateSoftRebootAfter(value: Boolean) {
-        softRebootAfter = value
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("soft_reboot_after", value).apply()
-        if (!value) {
-            softRebootJob?.cancel()
-            softRebootJob = null
-        }
-        addLog("Soft reboot after jailbreak: ${if (value) "on" else "off"}")
-    }
-
-    private fun updateCleanModules(value: Boolean) {
-        cleanModulesAfter = value
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("clean_modules_after", value).apply()
-        addLog("Clean module dirs after jailbreak: ${if (value) "on" else "off"}")
-    }
-
-    private fun updateSoftRebootDelay(minutes: Int) {
-        softRebootDelayMin = minutes
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putInt("soft_reboot_delay_min", minutes).apply()
-        addLog("Soft reboot time: ${softRebootDelayLabel(minutes)}")
-    }
-
-    private fun softRebootDelayLabel(minutes: Int): String = when (minutes) {
-        0 -> "立即"
-        1 -> "1Min后"
-        2 -> "2Min后"
-        3 -> "3Min后"
-        else -> "${minutes}Min后"
-    }
-
-    private fun updateSusfsSupport(value: Boolean) {
-        susfsSupport = value
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("susfs_support", value).apply()
-        addLog("SUSFS support: ${if (value) "on (load ko after jailbreak)" else "off"}")
-    }
-
-    private fun updateVfsSupport(value: Boolean) {
-        vfsSupport = value
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("vfs_support", value).apply()
-        addLog("VFS support: ${if (value) "on (load hybridmount ko after jailbreak)" else "off"}")
-    }
-
-    private fun selectExploit(choice: BackendProfileMatch) {
-        if (busy) return
-        exploit = choice
-        getSharedPreferences("shark_backend", MODE_PRIVATE).edit()
-            .putString("backend_id", choice.backend.id.value)
-            .putString("profile_id", choice.profile.id)
-            .apply()
-        addLog("Backend selected: ${choice.label}")
-    }
-
-    private fun selectManager(kind: ManagerProfile) {
-        if (busy) return
-        manager = kind
-        getSharedPreferences("shark_backend", MODE_PRIVATE).edit()
-            .putString("manager_id", kind.id.value)
-            .apply()
-        addLog("ROOT manager selected: ${kind.displayName}")
-    }
-
-    private fun refreshStaticStateAsync() {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val text = DeviceInfo.mapSelinux(DeviceInfo.selinuxRaw())
-            withContext(Dispatchers.Main) { selinuxText = text }
-        }
-    }
-
-    private fun launchManager(managerId: String?) {
-        val target = ManagerCatalog.byId(managerId ?: manager.id.value) ?: manager
-        val intent = packageManager.getLaunchIntentForPackage(target.packageName)
-        if (intent == null) {
-            addLog("Manager launch entry not found: ${target.packageName}")
-            return
-        }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        runCatching { startActivity(intent) }
-            .onFailure { addLog("Failed to open manager: $it") }
-    }
-
-    private fun runFlow() {
-        val choice = exploit
-        if (choice == null) {
-            Toast.makeText(
-                this,
-                "当前机型/内核不受支持：$kernelVersion",
-                Toast.LENGTH_LONG,
-            ).show()
-            return
-        }
-        if (busy) return
-        busy = true
-        val device = DeviceContextFactory.current(manager.id.value)
-        val options = BackendOptions(
-            antiRootGuard = antiRootGuard,
-            unloadGuard = unloadGuard,
-            susfsSupport = susfsSupport,
-            vfsSupport = vfsSupport,
-            chaseRetry = chaseRetry,
-        )
-        val softReboot = softRebootAfter
-        val delayMin = softRebootDelayMin
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                controller.run(device, choice, manager.id.value, options) { line ->
-                    runOnUiThread { addLog(line) }
-                }
-            }
-            withContext(Dispatchers.Main) {
-                busy = false
-                ksuActive = result.success || ksuActive
-                if (!result.success) {
-                    addLog("SharkBackend: ${result.errorCode} ${result.message}")
-                    Toast.makeText(
-                        applicationContext,
-                        "${result.errorCode}: ${result.message}",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                    return@withContext
-                }
-                addLog("SharkBackend: ${result.message}")
-                val resolvedManagerId = result.managerId ?: manager.id.value
-                if (cleanModulesAfter) {
-                    val ok = withContext(Dispatchers.IO) {
-                        controller.cleanModuleDirs(device, resolvedManagerId) { line ->
-                            runOnUiThread { addLog(line) }
-                        }
-                    }
-                    addLog("Module dirs cleanup ${if (ok) "ok" else "failed"}")
-                }
-                if (!softReboot) launchManager(resolvedManagerId)
-                if (softReboot) {
-                    softRebootJob?.cancel()
-                    softRebootJob = lifecycleScope.launch(Dispatchers.IO) {
-                        if (delayMin > 0) {
-                            runOnUiThread {
-                                addLog("Jailbreak complete; restarting zygote in ${softRebootDelayLabel(delayMin)}")
-                            }
-                            delay(delayMin * 60_000L)
-                        } else {
-                            runOnUiThread { addLog("Jailbreak complete; restarting zygote") }
-                        }
-                        val ok = controller.softReboot(device, resolvedManagerId) { line ->
-                            runOnUiThread { addLog(line) }
-                        }
-                        if (!ok) runOnUiThread { addLog("Soft reboot failed") }
-                    }
-                }
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        Shizuku.removeRequestPermissionResultListener(permissionListener)
-        Shizuku.removeBinderReceivedListener(binderListener)
-        Stellar.removeRequestPermissionResultListener(stellarPermissionListener)
-        Stellar.removeBinderReceivedListener(stellarBinderListener)
-        super.onDestroy()
-    }
-
-    private enum class AppTab(val label: String) {
-        HOME("首页"),
-        LOGS("日志"),
-        HISTORY("历史"),
-        ABOUT("关于")
-    }
-
-    private fun supportsSusfs(): Boolean = exploit?.let {
-        LegacyPayloadPolicy.supportsSusfs(it.backend.id, kernelVersion)
-    } ?: false
-
-    private fun supportsVfs(): Boolean = exploit?.let {
-        LegacyPayloadPolicy.supportsVfs(it.backend.id, kernelVersion)
-    } ?: false
-
-    private fun managerChoices(): List<ManagerProfile> = ManagerCatalog.selectable()
-
-    companion object {
-        private const val REQ_SHIZUKU = 1001
     }
 }

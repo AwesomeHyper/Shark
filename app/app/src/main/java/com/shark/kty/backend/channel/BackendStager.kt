@@ -19,39 +19,49 @@ object BackendStager {
     ): File {
         val remoteRoot = File(ROOT, backendId)
         val remoteFiles = File(remoteRoot, "files")
-        shell(channel, "rm -rf '${remoteRoot.absolutePath}' && mkdir -p '${remoteFiles.absolutePath}' && chmod 755 '${remoteRoot.absolutePath}' '${remoteFiles.absolutePath}'")
-
+        val dirs = linkedSetOf(remoteRoot.absolutePath, remoteFiles.absolutePath)
+        val filesToCopy = mutableListOf<Pair<File, File>>()
         val localFiles = File(localDataDir, "files")
-        if (!localFiles.isDirectory) return remoteRoot
-
-        localFiles.walkTopDown().forEach { local ->
-            val relative = local.relativeTo(localFiles).path
-            if (relative.isEmpty()) return@forEach
-            /* Kallsyms dumps are multi-megabyte and each profile needs at
-             * most one.  Stage only the dump referenced by the profile env;
-             * scripts use the separate top-level ksyms_raw.txt. */
-            if (relative == "ksyms" || relative.startsWith("ksyms/")) {
-                val needed = requiredFiles.any { it == relative || it.startsWith("$relative/") }
-                if (!needed) return@forEach
+        if (localFiles.isDirectory) {
+            localFiles.walkTopDown().forEach { local ->
+                val relative = local.relativeTo(localFiles).path
+                if (relative.isEmpty()) return@forEach
+                /* Kallsyms dumps are multi-megabyte and each profile needs at
+                 * most one.  Stage only the dump referenced by the profile env;
+                 * scripts use the separate top-level ksyms_raw.txt. */
+                if (relative == "ksyms" || relative.startsWith("ksyms/")) {
+                    val needed = requiredFiles.any { it == relative || it.startsWith("$relative/") }
+                    if (!needed) return@forEach
+                }
+                val remote = File(remoteFiles, relative)
+                if (local.isDirectory) {
+                    dirs += remote.absolutePath
+                } else {
+                    remote.parentFile?.absolutePath?.let { dirs += it }
+                    filesToCopy += local to remote
+                }
             }
-            val remote = File(remoteFiles, relative)
-            if (local.isDirectory) {
-                shell(channel, "mkdir -p '${remote.absolutePath}' && chmod 755 '${remote.absolutePath}'")
-            } else {
-                val parent = remote.parentFile?.absolutePath ?: remoteFiles.absolutePath
-                shell(channel, "mkdir -p '$parent' && chmod 755 '$parent'")
-                copyFile(channel, local, remote)
-            }
+        }
+        val quotedDirs = dirs.joinToString(" ") { shellQuote(it) }
+        shell(
+            channel,
+            "rm -rf ${shellQuote(remoteRoot.absolutePath)} && mkdir -p $quotedDirs && chmod 755 $quotedDirs",
+        )
+        for ((local, remote) in filesToCopy) {
+            copyFile(channel, local, remote)
         }
         return remoteRoot
     }
+
+    private fun shellQuote(path: String): String =
+        "'${path.replace("'", "'\\''")}'"
 
     private fun copyFile(channel: ShellChannel, local: File, remote: File) {
         val proc = channel.newProcess(
             listOf(
                 "/system/bin/sh",
                 "-c",
-                "cat > '${remote.absolutePath}' && chmod 644 '${remote.absolutePath}'",
+                "cat > ${shellQuote(remote.absolutePath)} && chmod 644 ${shellQuote(remote.absolutePath)}",
             ),
             mapOf("PATH" to "/system/bin:/system/xbin:/data/adb/ksu/bin"),
             "/",
@@ -85,7 +95,14 @@ object BackendStager {
     }
 
     private fun drain(proc: ChannelProcess) {
+        val stderrThread = Thread {
+            runCatching { proc.stderr.readBytes() }
+        }.apply {
+            isDaemon = true
+            name = "shark-stage-stderr"
+            start()
+        }
         runCatching { proc.stdout.readBytes() }
-        runCatching { proc.stderr.readBytes() }
+        runCatching { stderrThread.join(2_000) }
     }
 }
