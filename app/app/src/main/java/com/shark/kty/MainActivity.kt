@@ -58,36 +58,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Copyright
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.DeveloperBoard
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RemoveModerator
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Tag
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -119,6 +89,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -149,8 +120,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1110,7 +1079,7 @@ class MainActivity : ComponentActivity() {
         }
         val pagerState = rememberPagerState(pageCount = { AppTab.entries.size })
         val scope = rememberCoroutineScope()
-        val currentTab = AppTab.entries[pagerState.settledPage.coerceIn(AppTab.entries.indices)]
+        val currentTab = AppTab.entries[pagerState.targetPage.coerceIn(AppTab.entries.indices)]
         val currentBehavior = behaviors[currentTab.ordinal]
         val pageState = rememberSaveableStateHolder()
         val bottomRendererResult = remember {
@@ -1228,11 +1197,16 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun tabIcons(entry: AppTab): Pair<ImageVector, ImageVector> = when (entry) {
-        AppTab.HOME -> Icons.Outlined.Home to Icons.Filled.Home
-        AppTab.LOGS -> Icons.Outlined.Description to Icons.Filled.Description
-        AppTab.HISTORY -> Icons.Outlined.History to Icons.Filled.History
-        AppTab.ABOUT -> CouiIcons.Outlined.Info to CouiIcons.Filled.Info
+    private fun tabIcons(entry: AppTab): Pair<ImageVector, ImageVector> {
+        val icon = ImageVector.vectorResource(
+            when (entry) {
+                AppTab.HOME -> R.drawable.ic_duotone_home
+                AppTab.LOGS -> R.drawable.ic_duotone_logs
+                AppTab.HISTORY -> R.drawable.ic_duotone_history
+                AppTab.ABOUT -> R.drawable.ic_duotone_about
+            }
+        )
+        return icon to icon
     }
 
     @Composable
@@ -2068,7 +2042,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     CouiIcon(
                         modifier = Modifier.size(96.dp),
-                        imageVector = Icons.Rounded.CheckCircleOutline,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_duotone_check_circle),
                         contentDescription = null,
                         tint = if (granted) greenTint else colors.summary.copy(alpha = 0.35f)
                     )
@@ -2207,7 +2181,7 @@ class MainActivity : ComponentActivity() {
         val colors = CouiPageDefaults.themeColors()
         Group(colors = colors) {
             DropdownItem(
-                icon = Icons.Filled.Tag,
+                icon = ImageVector.vectorResource(R.drawable.ic_duotone_tag),
                 title = "ROOT管理器",
                 values = managerChoices(),
                 selected = manager,
@@ -2216,7 +2190,7 @@ class MainActivity : ComponentActivity() {
             ) { selectManager(it) }
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
-                icon = Icons.Filled.Tune,
+                icon = ImageVector.vectorResource(R.drawable.ic_duotone_extras),
                 title = "拓展功能",
                 position = GroupItemPosition.MIDDLE,
                 onClick = { pushRoute(AppRoute.EXTRAS) },
@@ -2224,7 +2198,7 @@ class MainActivity : ComponentActivity() {
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
-                icon = Icons.Filled.MenuBook,
+                icon = ImageVector.vectorResource(R.drawable.ic_duotone_manual),
                 title = "使用手册",
                 summary = "首次使用、功能说明与异常处理",
                 position = GroupItemPosition.LAST,
@@ -2326,7 +2300,7 @@ class MainActivity : ComponentActivity() {
         val colors = CouiPageDefaults.themeColors()
         Group(title = "设备信息", colors = colors) {
             SettingItem(
-                icon = Icons.Filled.DeveloperBoard,
+                icon = ImageVector.vectorResource(R.drawable.ic_duotone_kernel),
                 title = "内核版本",
                 summary = kernelVersion,
                 position = GroupItemPosition.FIRST
@@ -2334,7 +2308,7 @@ class MainActivity : ComponentActivity() {
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             if (exploitChoices.size > 1) {
                 DropdownItem(
-                    icon = Icons.Filled.BugReport,
+                    icon = ImageVector.vectorResource(R.drawable.ic_duotone_exploit),
                     title = "漏洞利用方式",
                     values = exploitChoices,
                     selected = exploit,
@@ -2344,7 +2318,7 @@ class MainActivity : ComponentActivity() {
                 )
             } else {
                 SettingItem(
-                    icon = Icons.Filled.BugReport,
+                    icon = ImageVector.vectorResource(R.drawable.ic_duotone_exploit),
                     title = "漏洞利用方式",
                     summary = exploit.fullLabel,
                     position = GroupItemPosition.MIDDLE
@@ -2352,21 +2326,21 @@ class MainActivity : ComponentActivity() {
             }
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
-                icon = Icons.Filled.Smartphone,
+                icon = ImageVector.vectorResource(R.drawable.ic_duotone_phone),
                 title = "设备型号",
                 summary = deviceModel,
                 position = GroupItemPosition.MIDDLE
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
-                icon = Icons.Filled.Fingerprint,
+                icon = ImageVector.vectorResource(R.drawable.ic_duotone_fingerprint),
                 title = "系统指纹",
                 summary = fingerprint,
                 position = GroupItemPosition.MIDDLE
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
-                icon = Icons.Filled.Security,
+                icon = ImageVector.vectorResource(R.drawable.ic_duotone_selinux),
                 title = "SELinux 状态",
                 summary = selinux,
                 position = GroupItemPosition.LAST
@@ -2401,7 +2375,7 @@ class MainActivity : ComponentActivity() {
                 if (!BuildConfig.LITE && showsOplusOnlyOptions()) {
                     add { pos ->
                         SettingSwitchItem(
-                            icon = Icons.Filled.NotificationsOff,
+                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_bell_off),
                             title = "越狱后禁用安全弹窗",
                             checked = antiRootGuard,
                             position = pos,
@@ -2411,7 +2385,7 @@ class MainActivity : ComponentActivity() {
                 }
                 add { pos ->
                     SettingSwitchItem(
-                        icon = Icons.Filled.RestartAlt,
+                        icon = ImageVector.vectorResource(R.drawable.ic_duotone_restart),
                         title = "越狱后软重启",
                         checked = softRebootAfter,
                         position = pos,
@@ -2421,7 +2395,7 @@ class MainActivity : ComponentActivity() {
                 if (softRebootAfter) {
                     add { pos ->
                         DropdownItem(
-                            icon = Icons.Filled.Schedule,
+                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_clock),
                             title = "软重启时间",
                             values = softRebootDelays,
                             selected = softRebootDelayMin,
@@ -2433,7 +2407,7 @@ class MainActivity : ComponentActivity() {
                 }
                 add { pos ->
                     SettingSwitchItem(
-                        icon = Icons.Filled.DeleteSweep,
+                        icon = ImageVector.vectorResource(R.drawable.ic_duotone_clean),
                         title = "越狱后清理模块目录",
                         checked = cleanModulesAfter,
                         position = pos,
@@ -2443,7 +2417,7 @@ class MainActivity : ComponentActivity() {
                 if (!BuildConfig.LITE && showsOplusOnlyOptions()) {
                     add { pos ->
                         SettingSwitchItem(
-                            icon = Icons.Filled.RemoveModerator,
+                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_shield_search),
                             title = "越狱后卸载内核安全防护",
                             checked = unloadGuard,
                             position = pos,
@@ -2458,7 +2432,7 @@ class MainActivity : ComponentActivity() {
                 if (!BuildConfig.LITE && supportsChaseRetry()) {
                     add { pos ->
                         SettingSwitchItem(
-                            icon = Icons.Filled.Refresh,
+                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_refresh),
                             title = "打偏后追页重试",
                             checked = chaseRetry,
                             position = pos,
@@ -2469,7 +2443,7 @@ class MainActivity : ComponentActivity() {
                 if (!BuildConfig.LITE) {
                     add { pos ->
                         SettingSwitchItem(
-                            icon = Icons.Filled.PowerSettingsNew,
+                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_power),
                             title = "开机自动越狱",
                             checked = autoJailbreak,
                             position = pos,
@@ -2481,7 +2455,7 @@ class MainActivity : ComponentActivity() {
             if (supportsSusfs()) {
                 add { pos ->
                     SettingSwitchItem(
-                        icon = Icons.Filled.Extension,
+                        icon = ImageVector.vectorResource(R.drawable.ic_duotone_extension),
                         title = "SUSFS 支持",
                         checked = susfsSupport,
                         position = pos,
@@ -2492,7 +2466,7 @@ class MainActivity : ComponentActivity() {
             if (supportsVfs()) {
                 add { pos ->
                     SettingSwitchItem(
-                        icon = Icons.Filled.AccountTree,
+                        icon = ImageVector.vectorResource(R.drawable.ic_duotone_vfs),
                         title = "VFS 支持",
                         checked = vfsSupport,
                         position = pos,
@@ -2557,7 +2531,7 @@ class MainActivity : ComponentActivity() {
                     item {
                         Group(title = "管理器", colors = colors) {
                             DropdownItem(
-                                icon = Icons.Filled.SwapHoriz,
+                                icon = ImageVector.vectorResource(R.drawable.ic_duotone_swap),
                                 title = "管理器热切换",
                                 values = hotManagerChoices(),
                                 selected = hotManager,
@@ -2582,7 +2556,7 @@ class MainActivity : ComponentActivity() {
                             colors = colors
                         ) {
                             SettingItem(
-                                icon = Icons.Filled.Download,
+                                icon = ImageVector.vectorResource(R.drawable.ic_duotone_download),
                                 title = "下载模块",
                                 position = GroupItemPosition.SINGLE,
                                 onClick = { openDroidspacesDialog() },
@@ -2691,7 +2665,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     CouiIcon(
                         modifier = Modifier.size(40.dp),
-                        imageVector = Icons.Outlined.Description,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_duotone_logs),
                         contentDescription = null,
                         tint = scheme.onSurfaceVariant.copy(alpha = 0.45f)
                     )
@@ -2867,7 +2841,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     CouiIcon(
                         modifier = Modifier.size(40.dp),
-                        imageVector = Icons.Outlined.History,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_duotone_history),
                         contentDescription = null,
                         tint = scheme.onSurfaceVariant.copy(alpha = 0.45f)
                     )
@@ -3199,7 +3173,7 @@ class MainActivity : ComponentActivity() {
         val linkRows = listOf<@Composable (GroupItemPosition) -> Unit>(
             { pos ->
                 SettingItem(
-                    icon = Icons.Filled.Code,
+                    icon = ImageVector.vectorResource(R.drawable.ic_duotone_code),
                     title = "查看源代码",
                     summary = "在 GitHub 上查看源代码",
                     position = pos,
@@ -3209,7 +3183,7 @@ class MainActivity : ComponentActivity() {
             },
             { pos ->
                 SettingItem(
-                    icon = Icons.Filled.Forum,
+                    icon = ImageVector.vectorResource(R.drawable.ic_duotone_forum),
                     title = "加入社区",
                     summary = "加入 QQ 群",
                     position = pos,
@@ -3219,7 +3193,7 @@ class MainActivity : ComponentActivity() {
             },
             { pos ->
                 SettingItem(
-                    icon = Icons.Filled.BugReport,
+                    icon = ImageVector.vectorResource(R.drawable.ic_duotone_feedback),
                     title = "问题反馈",
                     summary = "在 GitHub Issues 提交问题",
                     position = pos,
@@ -3229,7 +3203,7 @@ class MainActivity : ComponentActivity() {
             },
             { pos ->
                 SettingItem(
-                    icon = Icons.Filled.Refresh,
+                    icon = ImageVector.vectorResource(R.drawable.ic_duotone_refresh),
                     title = "检查更新",
                     summary = "当前 v${BuildConfig.VERSION_NAME}",
                     position = pos,
@@ -3239,7 +3213,7 @@ class MainActivity : ComponentActivity() {
             },
             { pos ->
                 SettingItem(
-                    icon = Icons.Filled.Favorite,
+                    icon = ImageVector.vectorResource(R.drawable.ic_duotone_heart),
                     title = "支持开发者",
                     summary = "微信 / 支付宝赞赏二维码",
                     position = pos,
@@ -3249,7 +3223,7 @@ class MainActivity : ComponentActivity() {
             },
             { pos ->
                 SettingItem(
-                    icon = Icons.Filled.Copyright,
+                    icon = ImageVector.vectorResource(R.drawable.ic_duotone_copyright),
                     title = "开放源代码许可",
                     summary = "查看本应用所使用的第三方开源库及其许可证信息",
                     position = pos,
@@ -3309,7 +3283,7 @@ class MainActivity : ComponentActivity() {
                         icon = {
                             CouiIcon(
                                 modifier = Modifier.size(20.dp),
-                                imageVector = Icons.Filled.Info,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_duotone_about),
                                 contentDescription = null,
                                 tint = scheme.accent
                             )
