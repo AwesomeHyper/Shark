@@ -2,6 +2,7 @@ package com.shark.kty
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -16,14 +17,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -62,6 +56,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.BugReport
@@ -97,6 +93,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -116,11 +113,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -217,6 +214,17 @@ import com.itos.coui.topappbar.TopAppBar
 import com.itos.coui.topappbar.TopAppBarButton
 
 private const val PROJECT_URL = "https://github.com/Yunnijian/Shark"
+
+private data class SharkLogLine(val id: Long, val text: String)
+
+private fun readBundledLibraries(context: Context): Libs =
+    runCatching {
+        val json = context.resources
+            .openRawResource(R.raw.aboutlibraries)
+            .bufferedReader()
+            .use { it.readText() }
+        Libs.Builder().withJson(json).build()
+    }.getOrElse { Libs(emptyList(), emptySet()) }
 
 private data class LicenseText(
     val name: String,
@@ -350,7 +358,8 @@ private fun PaddingValues.plus(
 }
 
 class MainActivity : ComponentActivity() {
-    private val logs = mutableStateListOf<String>()
+    private val logs = mutableStateListOf<SharkLogLine>()
+    private var nextLogId = 0L
     private val diagLines = mutableListOf<String>()
     private val timeFmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
     private var busy by mutableStateOf(false)
@@ -379,7 +388,6 @@ class MainActivity : ComponentActivity() {
     private var hotManager by mutableStateOf(ManagerKind.KERNELSU)
     private var hotSwitchBusy by mutableStateOf(false)
     private var hotSwitchError by mutableStateOf<String?>(null)
-    private var tab by mutableStateOf(AppTab.HOME)
     private val backStack = mutableStateListOf(AppRoute.MAIN)
     private var legalAccepted by mutableStateOf(false)
     private var historyEntries by mutableStateOf(listOf<HistoryEntry>())
@@ -1028,7 +1036,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun AppRoot() {
-        ProvideCouiMenuBackdrop(isolateContent = false) { windowSource ->
+        ProvideCouiMenuBackdrop { windowSource ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1092,11 +1100,18 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun MainTabsPage() {
         val colors = CouiPageDefaults.themeColors()
-        val listStates = List(AppTab.entries.size) { rememberLazyListState() }
-        val behaviors = List(AppTab.entries.size) { index ->
-            CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(listStates[index])
+        val listStates = AppTab.entries.map { entry ->
+            key(entry) { rememberLazyListState() }
         }
-        val currentBehavior = behaviors[tab.ordinal]
+        val behaviors = AppTab.entries.map { entry ->
+            key(entry) {
+                CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(listStates[entry.ordinal])
+            }
+        }
+        val pagerState = rememberPagerState(pageCount = { AppTab.entries.size })
+        val scope = rememberCoroutineScope()
+        val currentTab = AppTab.entries[pagerState.settledPage.coerceIn(AppTab.entries.indices)]
+        val currentBehavior = behaviors[currentTab.ordinal]
         val pageState = rememberSaveableStateHolder()
         val bottomRendererResult = remember {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -1111,10 +1126,10 @@ class MainActivity : ComponentActivity() {
             Log.e("SharkUI", "CouiFloatingRenderer init failed", error)
             addLog("底栏玻璃材质初始化失败：${error.javaClass.simpleName}: ${error.message}")
         }
-        val topTitle = if (tab == AppTab.HOME) {
+        val topTitle = if (currentTab == AppTab.HOME) {
             if (BuildConfig.LITE) "Shark Lite" else "Shark"
         } else {
-            tab.label
+            currentTab.label
         }
         Scaffold(
             modifier = Modifier
@@ -1137,26 +1152,28 @@ class MainActivity : ComponentActivity() {
             },
             bottomBar = {
                 AppBottomBar(
-                    selected = tab,
+                    selectedIndex = pagerState.targetPage.coerceIn(AppTab.entries.indices),
                     renderer = bottomRenderer,
-                    onSelect = { tab = it },
+                    onSelect = { index ->
+                        val target = index.coerceIn(AppTab.entries.indices)
+                        if (target != pagerState.targetPage) {
+                            scope.launch { pagerState.animateScrollToPage(target) }
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         ) { inner ->
-            AnimatedContent(
-                targetState = tab,
-                transitionSpec = {
-                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    (slideInHorizontally(tween(240)) { it / 4 * dir } + fadeIn(tween(240))) togetherWith
-                        (slideOutHorizontally(tween(240)) { -it / 4 * dir } + fadeOut(tween(240)))
-                },
-                label = "tab",
-                modifier = Modifier.fillMaxSize()
-            ) { current ->
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = AppTab.entries.size,
+                key = { page -> AppTab.entries[page] }
+            ) { page ->
+                val current = AppTab.entries[page]
                 pageState.SaveableStateProvider(current) {
-                    val state = listStates[current.ordinal]
-                    val behavior = behaviors[current.ordinal]
+                    val state = listStates[page]
+                    val behavior = behaviors[page]
                     when (current) {
                         AppTab.HOME -> HomeScreen(inner, state, behavior)
                         AppTab.LOGS -> LogScreen(inner, state, behavior)
@@ -1220,9 +1237,9 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun AppBottomBar(
-        selected: AppTab,
+        selectedIndex: Int,
         renderer: CouiFloatingRenderer?,
-        onSelect: (AppTab) -> Unit,
+        onSelect: (Int) -> Unit,
         modifier: Modifier = Modifier
     ) {
         if (Build.VERSION.SDK_INT >= 34 && renderer != null) {
@@ -1245,16 +1262,16 @@ class MainActivity : ComponentActivity() {
                     val (outlined, filled) = tabIcons(entry)
                     CouiNavigationItem(entry.label, outlined, filled)
                 },
-                selectedIndex = selected.ordinal,
+                selectedIndex = selectedIndex,
                 dark = dark,
                 material = navMaterial,
                 showSelectionIndicator = false,
                 hapticFeedbackEnabled = true,
-                onSelection = { onSelect(AppTab.entries[it]) }
+                onSelection = onSelect
             )
         } else {
             PlainBottomBar(
-                selected = selected,
+                selectedIndex = selectedIndex,
                 onSelect = onSelect,
                 modifier = modifier
             )
@@ -1264,8 +1281,8 @@ class MainActivity : ComponentActivity() {
     /* API 33 上底栏浮动材质不可用，使用同一套 COUI 配色的平铺栏位。 */
     @Composable
     private fun PlainBottomBar(
-        selected: AppTab,
-        onSelect: (AppTab) -> Unit,
+        selectedIndex: Int,
+        onSelect: (Int) -> Unit,
         modifier: Modifier = Modifier
     ) {
         val dark = CouiTheme.isDark
@@ -1283,32 +1300,34 @@ class MainActivity : ComponentActivity() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppTab.entries.forEach { entry ->
-                val isSelected = entry == selected
-                val (outlined, filled) = tabIcons(entry)
-                val source = remember { MutableInteractionSource() }
-                val tint = if (isSelected) scheme.accent else scheme.onSurfaceVariant
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(CouiCapsuleShape)
-                        .couiNavigationFeedback(dark, source)
-                        .selectable(
-                            selected = isSelected,
-                            interactionSource = source,
-                            indication = null,
-                            enabled = true,
-                            role = Role.Tab
-                        ) { onSelect(entry) }
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    CouiIcon(
-                        modifier = Modifier.size(24.dp),
-                        imageVector = if (isSelected) filled else outlined,
-                        contentDescription = null,
-                        tint = tint
-                    )
-                    Text(text = entry.label, kind = CouiTextKind.GroupTitle, color = tint)
+                key(entry) {
+                    val isSelected = entry.ordinal == selectedIndex
+                    val (outlined, filled) = tabIcons(entry)
+                    val source = remember { MutableInteractionSource() }
+                    val tint = if (isSelected) scheme.accent else scheme.onSurfaceVariant
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CouiCapsuleShape)
+                            .couiNavigationFeedback(dark, source)
+                            .selectable(
+                                selected = isSelected,
+                                interactionSource = source,
+                                indication = null,
+                                enabled = true,
+                                role = Role.Tab
+                            ) { onSelect(entry.ordinal) }
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CouiIcon(
+                            modifier = Modifier.size(24.dp),
+                            imageVector = if (isSelected) filled else outlined,
+                            contentDescription = null,
+                            tint = tint
+                        )
+                        Text(text = entry.label, kind = CouiTextKind.GroupTitle, color = tint)
+                    }
                 }
             }
         }
@@ -1318,8 +1337,9 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun rememberDialogPlacement(): CouiDialogPlacement {
-        val screenWidthDp = LocalConfiguration.current.screenWidthDp
-        return if (screenWidthDp >= 600) CouiDialogPlacement.Center else CouiDialogPlacement.Bottom
+        val density = LocalDensity.current
+        val widthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+        return if (widthDp >= 600.dp) CouiDialogPlacement.Center else CouiDialogPlacement.Bottom
     }
 
     @Composable
@@ -1357,11 +1377,11 @@ class MainActivity : ComponentActivity() {
     private fun SettingItem(
         icon: ImageVector,
         title: String,
+        modifier: Modifier = Modifier,
         summary: String? = null,
         enabled: Boolean = true,
         dark: Boolean = CouiTheme.isDark,
         position: GroupItemPosition = GroupItemPosition.SINGLE,
-        modifier: Modifier = Modifier,
         onClick: (() -> Unit)? = null,
         trailing: @Composable () -> Unit = {}
     ) {
@@ -2018,7 +2038,7 @@ class MainActivity : ComponentActivity() {
             else -> "已连接到 $backendName，可尝试越狱"
         }
         Group(colors = colors.copy(card = if (granted) greenBg else colors.card)) {
-            Box(modifier = Modifier.fillMaxWidth().height(136.dp)) {
+            Box(modifier = Modifier.fillMaxWidth().heightIn(min = 136.dp)) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -2684,9 +2704,9 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        var expanded by remember { mutableStateOf(-1) }
+        var expandedId by remember { mutableStateOf<Long?>(null) }
         LaunchedEffect(state.size) {
-            if (expanded < 0) listState.scrollToItem(state.lastIndex)
+            if (expandedId == null) listState.scrollToItem(state.lastIndex)
         }
         LazyColumn(
             state = listState,
@@ -2697,12 +2717,14 @@ class MainActivity : ComponentActivity() {
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            itemsIndexed(state) { index, line ->
-                val entry = remember(line) { SharkLogEntry.parse(line) }
+            items(state, key = { it.id }) { item ->
+                val entry = remember(item.text) { SharkLogEntry.parse(item.text) }
                 LogEntryCard(
                     entry = entry,
-                    expanded = expanded == index,
-                    onToggle = { expanded = if (expanded == index) -1 else index }
+                    expanded = expandedId == item.id,
+                    onToggle = {
+                        expandedId = if (expandedId == item.id) null else item.id
+                    }
                 )
             }
         }
@@ -3316,21 +3338,13 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun LicensesPage(onBack: () -> Unit) {
-        val context = LocalContext.current
+        val context = LocalContext.current.applicationContext
         val colors = CouiPageDefaults.themeColors()
         val listState = rememberLazyListState()
         val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(listState)
         val density = LocalDensity.current
         val libs by produceState(initialValue = Libs(emptyList(), emptySet()), context) {
-            value = withContext(Dispatchers.IO) {
-                runCatching {
-                    val json = context.resources
-                        .openRawResource(R.raw.aboutlibraries)
-                        .bufferedReader()
-                        .use { it.readText() }
-                    Libs.Builder().withJson(json).build()
-                }.getOrElse { Libs(emptyList(), emptySet()) }
-            }
+            value = withContext(Dispatchers.IO) { readBundledLibraries(context) }
         }
         val localItems = remember {
             localLicenses.map { entry ->
@@ -3495,9 +3509,11 @@ class MainActivity : ComponentActivity() {
             }
         } else line
         runOnUiThread {
-            logs.add("$stamp  $shown")
+            logs.add(SharkLogLine(nextLogId++, "$stamp  $shown"))
             if (failed && diagLines.isNotEmpty()) {
-                logs.addAll(diagLines)
+                diagLines.forEach { line ->
+                    logs.add(SharkLogLine(nextLogId++, line))
+                }
                 diagLines.clear()
             }
             if (logs.size > 4000) logs.removeRange(0, logs.size - 4000)
