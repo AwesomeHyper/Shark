@@ -164,22 +164,11 @@ Shark/
 │   │   └── libhybridmount.so
 │   ├── app/src/main/assets/     manual.md、licenses、赞赏码
 │   └── gradle/、keystore/
-├── exploit/
-│   ├── rust-k61821/             6.18.21 独立 Rust runner
-│   ├── rust-kplant/             多内核 Rust runner（feature 选 K 源文件）
-│   ├── rust-evlog/              诊断日志库
-│   ├── build-wacom.sh           6.18 Wacom 链（libk61821w / libk61821r）
-│   ├── build-w61258.sh          6.12.58 Wacom 持久链（libk61258w）
-│   └── src/                     plant_core.inc、K*_plant.c、W61258_*、W61821*_plant.c
 ├── lkm/
 │   ├── susfs4ksu-lkm/           SUSFS guard 源码
 │   ├── hybridmount/             VFS provider 源码
 │   └── susfs-tools/             SUSFS 规则工具
 ├── docs/screenshots/            README 截图
-├── ports/v2505a/                V2505A 说明与验证记录
-├── ports/coloros-61269/         6.12.69 多 OTA 构建说明与恢复工具
-├── ports/pkj110-66118/          PKJ110 6.6.118 说明与验证记录
-├── ports/pd2454-66127/          vivo 6.6.127 说明与验证记录
 ├── third_party/                 第三方许可与材料
 ├── NOTICE / LICENSE
 └── README.md
@@ -189,12 +178,10 @@ Shark/
 
 - `app/`：Kotlin/Compose 界面、Shark Shell/Stellar/Shizuku 调用、漏洞链选择、
   拓展开关、日志与在线更新。
-- `exploit/`：Rust 单入口 runner 和 C plant，负责提权、fake cred、
-  `ksud late-load` 与收尾；Wacom 链由独立 C/Rust 引擎实现。
+- 提权源码：CVE-2026-98260 与 CVE-2026-99491 的源码、构建脚本和移植材料都在
+  独立仓库（[`../CVE-2026-98260`](../CVE-2026-98260)、
+  [`../CVE-2026-99491`](../CVE-2026-99491)）；本仓库只内置编译后的 `libk*.so`。
 - `lkm/`：SUSFS guard 和 Hybrid Mount VFS provider 的源码与构建脚本。
-- `ports/v2505a/`：V2505A 分支的说明、常量和验证记录。
-- `ports/coloros-61269/`、`ports/pkj110-66118/`、`ports/pd2454-66127/`：
-  各机型的内核常量、OTA 提取与验证记录。
 - `third_party/`：第三方许可全文与参考材料。
 
 **技术栈**
@@ -231,25 +218,20 @@ cd app
 ./gradlew :app:assembleFullRelease -PsharkVivo=true -PsharkVivo61821=true -PsharkOnly61821=true
 ```
 
-设备端 runner（每个内核一个 `libk<版本>.so`，自动装进 jniLibs）：
+设备端 runner（每个内核一个 `libk<版本>.so`）。CVE-2026-98260 的源码已不再
+放在本仓库，独立仓库为 [`../CVE-2026-98260`](../CVE-2026-98260)：
 
 ```bash
 export ANDROID_NDK_HOME=/path/to/ndk
-./exploit/build-all.sh
+cd ../CVE-2026-98260
+./tools/build-all.sh
+# 将 out/libk*.so 内置到本仓库 app/app/src/main/jniLibs/arm64-v8a/
 ```
 
-也可以单独构建某一档：
-
-```bash
-cd exploit/rust-kplant
-cargo build --release --target aarch64-linux-android \
-    --no-default-features --features k66118
-```
-
-可用的 feature：`k61269`、`k61238`、`k61258`、`k61258x`、`k61223`、
-`k66118`、`k66127`、`k61821p`、`k61821x`、`k61157`；6.18.21 的独立入口由
-`rust-k61821` 构建，Wacom 链由 `exploit/build-wacom.sh` 与
-`exploit/build-w61258.sh` 构建。
+Wacom 的 CVE-2026-99491 源码在
+[`../CVE-2026-99491`](../CVE-2026-99491)；本仓库不再保留 Wacom C 源码和
+`exploit/build-wacom.sh` / `exploit/build-w61258.sh`。CVE-2026-99490 目前仍只有
+预编译的 `libk61258WX.so`，没有源码目录。
 
 通用 KO 和双 KMI loader 在
 [KSU-Universal](https://github.com/Yunnijian/KSU-Universal) 里构建，

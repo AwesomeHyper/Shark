@@ -20,10 +20,9 @@ profile-switch module described in entry 9.
 1. CVE-2026-98260 OnePlus 16 (PYB110) temporary root kit
    Source: https://github.com/AzirX1337/CVE-2026-98260-OnePlus16-PYB110-Jailbreak
    License: MIT
-   Used: background and flow reference for the 98260 branch. The bundled
-         t98260 single-entry binary is built from exploit/rust-t98260 plus
-         the C plant in exploit/src in this repository and shipped as
-         lib/arm64-v8a/libt98260.so. License text:
+   Used: background and flow reference for the 98260 branch. The CVE-2026-98260 sources now live in the standalone
+         CVE-2026-98260 repository; prebuilt runners are bundled as
+         lib/arm64-v8a/libk*.so. License text:
          third_party/cve-2026-98260-LICENSES/AzirX1337-MIT.txt
 
 2. Shizuku API
@@ -48,7 +47,7 @@ profile-switch module described in entry 9.
             third_party/cve-2026-98260-LICENSES/YuKongA-MIT.txt)
    Used: timer UAF trigger and reclaim flow adapted from the 6.12.69-ex
          branch's timer.c, tuned and shipped through the per-kernel runners
-         built from exploit/src/plant_core.inc: libk61269.so (6.12.69),
+         built from the standalone CVE-2026-98260 repository: libk61269.so (6.12.69),
          libk61238.so (6.12.38), libk61258.so (6.12.58), libk61223.so
          (6.12.23), libk66118.so (6.6.118) and libk66127.so (6.6.127).
 
@@ -63,7 +62,7 @@ profile-switch module described in entry 9.
    Source: https://github.com/ItosEO/COUI-Kit
    License: MPL-2.0 (full text: app/src/main/assets/licenses/MPL-2.0.txt)
    Used: UI component and effect library since v2.0
-         (io.github.itoseo:coui:0.0.1-alpha7).
+         (io.github.itoseo:coui:17.0.2, io.github.itoseo:coui-icons:17.0.2).
 
 7. Hybrid Mount (VFS provider LKM)
    Source: https://github.com/Hybrid-Mount/meta-hybrid_mount (VFS module,

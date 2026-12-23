@@ -35,7 +35,7 @@ android {
     namespace = "com.shark.kty"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 0
+            minorApiLevel = 1
         }
     }
     buildToolsVersion = "37.0.0"
@@ -216,7 +216,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
-    implementation("io.github.itoseo:coui:0.0.1-alpha7")
+    implementation("io.github.itoseo:coui:17.0.2")
+    implementation("io.github.itoseo:coui-icons:17.0.2")
     implementation("com.mikepenz:aboutlibraries-core:15.2.0")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:aidl:13.1.5")

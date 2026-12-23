@@ -27,10 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider
 import com.itos.coui.shape.CouiShape
-import com.itos.coui.text.CouiTextKind
-import com.itos.coui.text.rememberCouiTextStyle
 import com.itos.coui.theme.CouiTheme
 
 internal sealed interface MdBlock {
@@ -206,7 +205,8 @@ private fun MdText(
 @Composable
 private fun MdHeading(block: MdBlock.Heading, codeBackground: Color) {
     val scheme = CouiTheme.colorScheme
-    val body = rememberCouiTextStyle(CouiTextKind.Body)
+    val colors = CouiPageDefaults.themeColors()
+    val body = CouiTheme.typography.body
     if (block.level == 1) {
         Column {
             MdText(
@@ -219,7 +219,7 @@ private fun MdHeading(block: MdBlock.Heading, codeBackground: Color) {
                 color = scheme.onSurface
             )
             Spacer(Modifier.height(8.dp))
-            Divider(startIndent = 0.dp, endIndent = 0.dp, color = scheme.onSurface.copy(alpha = 0.15f))
+            Divider(startIndent = 0.dp, endIndent = 0.dp, color = colors.divider)
         }
     } else {
         MdText(
@@ -239,12 +239,12 @@ private fun MdHeading(block: MdBlock.Heading, codeBackground: Color) {
 private fun MdCallout(block: MdBlock.Callout, codeBackground: Color) {
     val scheme = CouiTheme.colorScheme
     val accent = scheme.accent
-    val body = rememberCouiTextStyle(CouiTextKind.Body)
+    val body = CouiTheme.typography.body
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CouiShape(12.dp, 2f))
-            .background(accent.copy(alpha = 0.08f))
+            .clip(CouiShape(16.dp, 2f))
+            .background(accent.copy(alpha = if (CouiTheme.isDark) 0.14f else 0.08f))
             .height(IntrinsicSize.Min)
     ) {
         Box(
@@ -267,7 +267,8 @@ private fun MdCallout(block: MdBlock.Callout, codeBackground: Color) {
 @Composable
 private fun MdCode(block: MdBlock.Code) {
     val scheme = CouiTheme.colorScheme
-    val codeStyle = rememberCouiTextStyle(CouiTextKind.Body).copy(
+    val colors = CouiPageDefaults.themeColors()
+    val codeStyle = CouiTheme.typography.body.copy(
         fontFamily = FontFamily.Monospace,
         fontSize = 13.sp,
         lineHeight = 20.sp,
@@ -276,8 +277,8 @@ private fun MdCode(block: MdBlock.Code) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CouiShape(12.dp, 2f))
-            .background(scheme.onSurface.copy(alpha = 0.06f))
+            .clip(CouiShape(16.dp, 2f))
+            .background(colors.card)
     ) {
         Box(
             modifier = Modifier
@@ -293,8 +294,9 @@ private fun MdCode(block: MdBlock.Code) {
 @Composable
 private fun MdTable(block: MdBlock.Table, codeBackground: Color) {
     val scheme = CouiTheme.colorScheme
-    val border = scheme.onSurface.copy(alpha = 0.12f)
-    val body = rememberCouiTextStyle(CouiTextKind.Body)
+    val colors = CouiPageDefaults.themeColors()
+    val border = colors.divider
+    val body = CouiTheme.typography.body
     val columnCount = maxOf(block.headers.size, block.rows.maxOfOrNull { it.size } ?: 0)
     val weights = (0 until columnCount).map { column ->
         val longest = (listOf(block.headers) + block.rows)
@@ -305,14 +307,14 @@ private fun MdTable(block: MdBlock.Table, codeBackground: Color) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CouiShape(12.dp, 2f))
-            .background(scheme.onSurface.copy(alpha = 0.03f))
+            .clip(CouiShape(16.dp, 2f))
+            .background(colors.card)
     ) {
         if (block.headers.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(scheme.onSurface.copy(alpha = 0.05f))
+                    .background(scheme.onSurface.copy(alpha = 0.04f))
             ) {
                 block.headers.forEachIndexed { column, header ->
                     MdText(
@@ -354,7 +356,7 @@ private fun MdTable(block: MdBlock.Table, codeBackground: Color) {
 @Composable
 internal fun MdBlockView(block: MdBlock, codeBackground: Color) {
     val scheme = CouiTheme.colorScheme
-    val body = rememberCouiTextStyle(CouiTextKind.Body)
+    val body = CouiTheme.typography.body
     when (block) {
         is MdBlock.Heading -> MdHeading(block, codeBackground)
         is MdBlock.Paragraph -> MdText(
