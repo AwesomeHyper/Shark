@@ -1,5 +1,16 @@
 package com.shark.kty
 
+import com.shark.kty.backend.BackendController
+import com.shark.kty.backend.BackendOptions
+import com.shark.kty.backend.adapter.LegacyPayloadPolicy
+import com.shark.kty.backend.catalog.BackendCatalog
+import com.shark.kty.backend.channel.ShellChannels
+import com.shark.kty.backend.manager.ManagerCatalog
+import com.shark.kty.backend.manager.ManagerProfile
+import com.shark.kty.backend.model.BackendProfileMatch
+import com.shark.kty.backend.model.DeviceContextFactory
+import com.shark.kty.backend.model.ExecutionContext
+
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
@@ -50,6 +61,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -241,8 +253,8 @@ private val localLicenses: List<LocalLicense> = buildList {
         "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html"
     ))
     add(LocalLicense(
-        "Stellar（部分代码）",
-        "无线 ADB 配对/激活与原生 starter 的移植来源",
+        "Stellar API",
+        "外部 Shell 通道（shell.stellar）",
         "MPL-2.0",
         "licenses/MPL-2.0.txt",
         "https://github.com/roro2239/Stellar"
@@ -267,6 +279,13 @@ private val localLicenses: List<LocalLicense> = buildList {
         "MIT",
         "licenses/MIT.txt",
         "https://github.com/YuKongA/CVE-2026-98260"
+    ))
+    add(LocalLicense(
+        "CVE 提权后端",
+        "CVE-2026-98260 / 99490 / 99491 / 143204 / 143466 / 97935 工作副本",
+        "GPL-2.0 / MPL-2.0 / MIT",
+        "licenses/NOTICE.txt",
+        null
     ))
 }
 
@@ -332,12 +351,12 @@ class MainActivity : ComponentActivity() {
     private val diagLines = mutableListOf<String>()
     private val timeFmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
     private var busy by mutableStateOf(false)
-    private var activating by mutableStateOf(false)
     private var authorized by mutableStateOf(false)
     private var binderReady by mutableStateOf(false)
     private var ksuActive by mutableStateOf(false)
-    private var exploit by mutableStateOf(ExploitKind.UNSUPPORTED)
-    private var manager by mutableStateOf(ManagerKind.KERNELSU)
+    private var exploit by mutableStateOf<BackendProfileMatch?>(null)
+    private var backendChoices by mutableStateOf(listOf<BackendProfileMatch>())
+    private var manager by mutableStateOf(ManagerCatalog.byId("ksu")!!)
     private var kernelVersion by mutableStateOf("未知")
     private var deviceModel by mutableStateOf("未知")
     private var selinuxText by mutableStateOf("未知")
@@ -351,12 +370,6 @@ class MainActivity : ComponentActivity() {
     private var susfsSupport by mutableStateOf(false)
     private var vfsSupport by mutableStateOf(false)
     private var chaseRetry by mutableStateOf(true)
-    private var autoJailbreak by mutableStateOf(false)
-    private var dynamicSwitching by mutableStateOf(false)
-    private var universalLoaded by mutableStateOf(false)
-    private var hotManager by mutableStateOf(ManagerKind.KERNELSU)
-    private var hotSwitchBusy by mutableStateOf(false)
-    private var hotSwitchError by mutableStateOf<String?>(null)
     private val backStack = mutableStateListOf(AppRoute.MAIN)
     private var legalAccepted by mutableStateOf(false)
     private var historyEntries by mutableStateOf(listOf<HistoryEntry>())
@@ -369,19 +382,12 @@ class MainActivity : ComponentActivity() {
     private var updateError by mutableStateOf<String?>(null)
     private var pendingApk by mutableStateOf<File?>(null)
     private var updateCheckedThisForeground = false
-    private var droidspacesDialogVisible by mutableStateOf(false)
-    private var droidspacesLoading by mutableStateOf(false)
-    private var droidspacesRelease by mutableStateOf<DroidspacesRelease?>(null)
-    private var droidspacesDownloading by mutableStateOf(false)
-    private var droidspacesProgress by mutableStateOf(0f)
-    private var droidspacesError by mutableStateOf<String?>(null)
-    private var droidspacesSavedPath by mutableStateOf<String?>(null)
+
+    private val controller by lazy { BackendController(applicationContext) }
 
     /* UI-only state hoisted for the COUI dialogs. */
     private var aboutLicense by mutableStateOf<LicenseItem?>(null)
     private var showDonate by mutableStateOf(false)
-    private var showWiredAdb by mutableStateOf(false)
-    private var showAutoStart by mutableStateOf(false)
 
     private fun pushRoute(route: AppRoute) {
         if (backStack.lastOrNull() != route) backStack.add(route)
@@ -395,7 +401,7 @@ class MainActivity : ComponentActivity() {
         if (code == REQ_SHIZUKU) onPermissionResult(result == PackageManager.PERMISSION_GRANTED)
     }
     private val binderListener = Shizuku.OnBinderReceivedListener {
-        binderReady = PrivService.pick() != null
+        binderReady = ShellChannels.current() != null
         refreshAuth()
         refreshKsuAsync()
     }
@@ -403,242 +409,20 @@ class MainActivity : ComponentActivity() {
         if (code == REQ_SHIZUKU) onPermissionResult(allowed)
     }
     private val stellarBinderListener = Stellar.OnBinderReceivedListener {
-        binderReady = PrivService.pick() != null
+        binderReady = ShellChannels.current() != null
         refreshAuth()
         refreshKsuAsync()
     }
 
-    private var autoConnectTried = false
-
     private fun probeBackend() {
-        android.util.Log.i("SharkShell", "probe pick=" + PrivService.pick())
-        if (BuildConfig.LITE) {
-            binderReady = PrivService.pick() != null
-            refreshAuth()
-            if (binderReady) refreshKsuAsync()
-            return
-        }
-        if (PrivService.pick() != null) {
-            binderReady = true
-            refreshAuth()
-            if (PrivService.pick() == PrivBackend.SELF) {
-                getSharedPreferences("pyb110", MODE_PRIVATE)
-                    .edit().putBoolean("shell_enabled", true).apply()
-            }
-            return
-        }
-        runCatching { SharkShell.requestBinder(this) }
-        lifecycleScope.launch {
-            repeat(10) {
-                if (PrivService.pick() != null) {
-                    binderReady = true
-                    refreshAuth()
-                    return@launch
-                }
-                delay(300)
-            }
-            binderReady = PrivService.pick() != null
-            refreshAuth()
-            if (!binderReady && !autoConnectTried &&
-                SharkShellActivator.hasPairedKey()
-            ) {
-                autoConnectTried = true
-                lifecycleScope.launch {
-                    val ok = ShellSupervisor.ensureServer(this@MainActivity) { msg ->
-                        addLog(msg)
-                    }
-                    binderReady = ok && PrivService.pick() != null
-                    refreshAuth()
-                    if (ok) autoConnectTried = false
-                }
-            }
-        }
-    }
-
-    private fun startShellActivation() {
-        if (PrivService.pick() != null) {
-            binderReady = true
-            refreshAuth()
-            addLog("特权服务已连接，无需重新激活")
-            return
-        }
-        if (activating) return
-        if (SharkShellActivator.hasPairedKey()) {
-            /* Already paired: reconnect silently before bothering the user
-             * with the pairing notification and the settings jump. */
-            activating = true
-            addLog("尝试自动连接特权服务…")
-            Toast.makeText(this, "正在自动连接…", Toast.LENGTH_SHORT).show()
-            lifecycleScope.launch {
-                val ok = runCatching {
-                    ShellSupervisor.ensureServerQuick(this@MainActivity) { addLog(it) }
-                }.getOrDefault(false)
-                activating = false
-                if (ok && PrivService.pick() != null) {
-                    binderReady = true
-                    getSharedPreferences("pyb110", MODE_PRIVATE)
-                        .edit().putBoolean("shell_enabled", true).apply()
-                    refreshAuth()
-                    addLog("特权服务已连接")
-                    return@launch
-                }
-                addLog("自动连接失败，开始配对流程")
-                beginPairingFlow()
-            }
-            return
-        }
-        beginPairingFlow()
-    }
-
-    private fun beginPairingFlow() {
-        openWirelessDebuggingSettings()
-
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            addLog("请授予通知权限（配对码在通知栏输入）")
-            Toast.makeText(this, "配对码在通知栏输入，请授予通知权限", Toast.LENGTH_LONG).show()
-            requestPermissions(
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS_ACT
-            )
-            return
-        }
-        if (!SharkShellActivator.hasLocalNetwork(this)) {
-            addLog("请先授予“附近设备/本地网络”权限")
-            requestPermissions(
-                arrayOf(roro.stellar.manager.compat.LocalNetwork.PERMISSION),
-                REQ_LOCAL_NET
-            )
-            return
-        }
-        if (activating) return
-        activating = true
-        /* Show the notification first; the service probes and bails out fast
-         * when the backend is already reachable. */
-        runCatching {
-            startForegroundService(roro.stellar.manager.adb.AdbPairingService.startIntent(this@MainActivity))
-        }.onFailure { addLog("启动配对流程失败：$it") }
-        runCatching { SharkShell.requestBinder(this) }
-        lifecycleScope.launch {
-            for (i in 0 until 4) {
-                if (PrivService.pick() != null) {
-                    binderReady = true
-                    refreshAuth()
-                    break
-                }
-                delay(300)
-            }
-            activating = false
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int, permissions: Array<String>, grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        val granted = grantResults.isNotEmpty() &&
-            grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-        when (requestCode) {
-            REQ_NOTIFICATIONS_ACT -> {
-                if (granted) {
-                    startShellActivation()
-                } else {
-                    addLog("未授予通知权限，配对通知无法显示")
-                    openAppNotificationSettings()
-                }
-            }
-            REQ_LOCAL_NET -> {
-                if (granted) startShellActivation()
-                else addLog("未授予本地网络权限，无法连接无线调试")
-            }
-        }
-    }
-
-    private fun openWirelessDebuggingSettings() {
-        val attempts = listOf(
-            Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"),
-            Intent().setComponent(
-                ComponentName(
-                    "com.android.settings",
-                    "com.android.settings.Settings\$WirelessDebuggingActivity"
-                )
-            ),
-            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-        )
-        for ((index, intent) in attempts.withIndex()) {
-            val ok = runCatching {
-                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                true
-            }.getOrDefault(false)
-            if (ok) {
-                addLog(if (index < 2) "已跳转无线调试" else "本机无无线调试页，已跳转开发者选项")
-                return
-            }
-        }
-        addLog("跳转无线调试失败")
-    }
-
-    @Composable
-    private fun AutoStartDialog() {
-        val scheme = CouiTheme.colorScheme
-        val placement = rememberDialogPlacement()
-        val (material, backdrop) = rememberDialogMaterial()
-        val go = CouiDialogAction(
-            text = "去设置",
-            onClick = {
-                showAutoStart = false
-                if (!openAutoStartSettings()) {
-                    Toast.makeText(
-                        this, "未找到自启动设置，请手动在系统设置中允许", Toast.LENGTH_LONG
-                    ).show()
-                }
-            },
-            style = CouiDialogActionStyle.Primary,
-        )
-        val dismiss = CouiDialogAction(text = "稍后", onClick = { showAutoStart = false })
-        Dialog(
-            onDismissRequest = { showAutoStart = false },
-            title = "自启动权限",
-            placement = placement,
-            confirmAction = go,
-            dismissAction = dismiss,
-            material = material,
-            backdrop = backdrop,
-            visible = showAutoStart
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = CouiDialogDefaults.contentPadding)
-            ) {
-                BasicText(
-                    text = "请在 MIUI/HyperOS 的自启动管理中允许 Shark 自启动，否则重启后无法自动越狱。",
-                    style = CouiTheme.typography.body.copy(
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        color = scheme.onSurface,
-                        textAlign = TextAlign.Start
-                    )
-                )
-            }
-        }
-    }
-
-    private fun openAppNotificationSettings() {
-        runCatching {
-            startActivity(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            addLog("请在系统设置中允许通知后再点激活")
-        }.onFailure { addLog("打开通知设置失败：${it.message}") }
+        binderReady = ShellChannels.current() != null
+        refreshAuth()
+        if (binderReady) refreshKsuAsync()
     }
 
     private fun onPermissionResult(ok: Boolean) {
         authorized = ok
-        addLog(if (ok) "${PrivService.pick()?.label ?: "Backend"} authorized" else "permission denied")
+        addLog(if (ok) "${ShellChannels.current()?.label ?: "外部 Shell"} authorized" else "permission denied")
         if (ok) refreshKsuAsync()
     }
 
@@ -688,54 +472,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openDroidspacesDialog() {
-        if (droidspacesDownloading) return
-        droidspacesDialogVisible = true
-        droidspacesRelease = null
-        droidspacesSavedPath = null
-        droidspacesError = null
-        loadDroidspacesRelease()
-    }
-
-    private fun loadDroidspacesRelease() {
-        droidspacesLoading = true
-        droidspacesError = null
-        lifecycleScope.launch {
-            runCatching { DroidspacesModule.latest() }
-                .onSuccess { droidspacesRelease = it }
-                .onFailure {
-                    droidspacesError = it.message ?: "获取最新 release 失败"
-                }
-            droidspacesLoading = false
-        }
-    }
-
-    private fun downloadDroidspacesModule() {
-        val release = droidspacesRelease ?: return
-        if (droidspacesDownloading) return
-        droidspacesDownloading = true
-        droidspacesProgress = 0f
-        droidspacesError = null
-        lifecycleScope.launch {
-            runCatching {
-                DroidspacesModule.download(applicationContext, release) { progress ->
-                    droidspacesProgress = progress
-                }
-            }.onSuccess {
-                droidspacesSavedPath = it
-            }.onFailure {
-                droidspacesError = it.message ?: "下载失败"
-            }
-            droidspacesDownloading = false
-        }
-    }
-
-    private fun formatSize(bytes: Long): String = when {
-        bytes <= 0 -> "未知大小"
-        bytes >= 1024 * 1024 -> "%.2f MB".format(bytes / 1024.0 / 1024.0)
-        else -> "%.0f KB".format(bytes / 1024.0)
-    }
-
     override fun onStop() {
         updateCheckedThisForeground = false
         super.onStop()
@@ -756,49 +492,36 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Shizuku.addRequestPermissionResultListener(permissionListener)
         Shizuku.addBinderReceivedListenerSticky(binderListener)
-        if (BuildConfig.LITE) {
-            Stellar.addRequestPermissionResultListener(stellarPermissionListener)
-            Stellar.addBinderReceivedListenerSticky(stellarBinderListener)
-        }
-        binderReady = PrivService.pick() != null
+        Stellar.addRequestPermissionResultListener(stellarPermissionListener)
+        Stellar.addBinderReceivedListenerSticky(stellarBinderListener)
+        binderReady = ShellChannels.current() != null
         refreshAuth()
-        antiRootGuard = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("antiroot_guard", true)
+        antiRootGuard = true
         softRebootAfter = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("soft_reboot_after", false)
         softRebootDelayMin = getSharedPreferences("pyb110", MODE_PRIVATE).getInt("soft_reboot_delay_min", 0)
         cleanModulesAfter = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("clean_modules_after", false)
-        unloadGuard = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("unload_guard", true)
+        unloadGuard = true
         susfsSupport = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("susfs_support", false)
         vfsSupport = getSharedPreferences("pyb110", MODE_PRIVATE).getBoolean("vfs_support", false)
         legalAccepted = getSharedPreferences("pyb110", MODE_PRIVATE)
             .getBoolean("legal_accepted", false)
-        val savedManager = getSharedPreferences("pyb110", MODE_PRIVATE).getString("manager", null)
-        manager = runCatching { ManagerKind.valueOf(savedManager ?: "") }.getOrDefault(ManagerKind.KERNELSU)
-        kernelVersion = runCatching { android.system.Os.uname().release }.getOrDefault("未知")
-        val defaultExploit = JailbreakCore.kindFor(kernelVersion)?.let {
-            runCatching { ExploitKind.valueOf(it) }.getOrNull()
-        } ?: ExploitKind.UNSUPPORTED
-        val savedExploit = getSharedPreferences("pyb110", MODE_PRIVATE).getString("exploit_method", null)
-        exploit = runCatching { ExploitKind.valueOf(savedExploit ?: "") }.getOrNull()
-            ?.takeIf { it in exploitChoices() } ?: defaultExploit
+        val backendPrefs = getSharedPreferences("shark_backend", MODE_PRIVATE)
+        val savedManager = backendPrefs.getString("manager_id", null)
+        manager = ManagerCatalog.byId(savedManager ?: "") ?: ManagerCatalog.byId("ksu")!!
+        val device = DeviceContextFactory.current(manager.id.value)
+        kernelVersion = device.kernelRelease
+        backendChoices = BackendCatalog.matches(applicationContext, device)
+        val savedBackend = backendPrefs.getString("backend_id", null)
+        val savedProfile = backendPrefs.getString("profile_id", null)
+        exploit = backendChoices.firstOrNull {
+            it.backend.id.value == savedBackend && it.profile.id == savedProfile
+        } ?: backendChoices.firstOrNull()
+        val defaultChase = exploit?.let {
+            LegacyPayloadPolicy.defaultChaseRetry(it.backend.id, kernelVersion, device)
+        } ?: false
         chaseRetry = getSharedPreferences("pyb110", MODE_PRIVATE)
-            .getBoolean("chase_retry", defaultChaseRetry())
-        autoJailbreak = getSharedPreferences("pyb110", MODE_PRIVATE)
-            .getBoolean("auto_jailbreak", false)
-        if (manager == ManagerKind.DYNAMIC && (!supportsUniversal() || BuildConfig.LITE)) {
-            manager = ManagerKind.KERNELSU
-        }
-        dynamicSwitching = manager == ManagerKind.DYNAMIC
-        hotManager = if (dynamicSwitching) ManagerKind.KERNELSU else manager
-        if (BuildConfig.LITE) {
-            /* ColorOS actions stay default-on; the lite edition drops the
-             * auto-jailbreak and universal-manager features entirely. */
-            autoJailbreak = false
-            if (JailbreakCore.isOplusDevice()) {
-                antiRootGuard = true
-                unloadGuard = true
-            }
-        }
-        deviceModel = resolveDeviceName()
+            .getBoolean("chase_retry", defaultChase)
+        deviceModel = DeviceInfo.resolveDeviceName()
         refreshStaticStateAsync()
         refreshKsuAsync()
         setContent {
@@ -1039,11 +762,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
             UpdateDialog()
-            if (!BuildConfig.LITE) {
-                DroidspacesDialog()
-                WiredAdbDialog()
-                AutoStartDialog()
-            }
             LicenseDetailDialog()
             DonateDialog()
             HistoryDetailDialog(
@@ -1095,11 +813,7 @@ class MainActivity : ComponentActivity() {
             Log.e("SharkUI", "CouiFloatingRenderer init failed", error)
             addLog("底栏玻璃材质初始化失败：${error.javaClass.simpleName}: ${error.message}")
         }
-        val topTitle = if (currentTab == AppTab.HOME) {
-            if (BuildConfig.LITE) "Shark Lite" else "Shark"
-        } else {
-            currentTab.label
-        }
+        val topTitle = if (currentTab == AppTab.HOME) "Shark" else currentTab.label
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -1520,151 +1234,6 @@ class MainActivity : ComponentActivity() {
 
     /* ===== Dialogs ===== */
 
-    @Composable
-    private fun DroidspacesDialog() {
-        val release = droidspacesRelease
-        val savedPath = droidspacesSavedPath
-        val scheme = CouiTheme.colorScheme
-        val errorColor = if (CouiTheme.isDark) CouiColor.Night.RED else CouiColor.Day.RED
-        val placement = rememberDialogPlacement()
-        val (material, backdrop) = rememberDialogMaterial()
-        val confirm = when {
-            droidspacesDownloading -> CouiDialogAction(
-                text = "下载中 ${(droidspacesProgress * 100).toInt()}%",
-                onClick = {},
-                enabled = false
-            )
-            droidspacesLoading -> CouiDialogAction(
-                text = "关闭",
-                onClick = { droidspacesDialogVisible = false }
-            )
-            release == null -> CouiDialogAction(
-                text = "重试",
-                onClick = { loadDroidspacesRelease() },
-                style = CouiDialogActionStyle.Primary
-            )
-            savedPath != null -> CouiDialogAction(
-                text = "打开 KernelSU",
-                onClick = {
-                    droidspacesDialogVisible = false
-                    launchManager()
-                },
-                style = CouiDialogActionStyle.Primary
-            )
-            else -> CouiDialogAction(
-                text = "下载",
-                onClick = { downloadDroidspacesModule() },
-                style = CouiDialogActionStyle.Primary
-            )
-        }
-        val dismiss = if (droidspacesDownloading || droidspacesLoading) null else {
-            CouiDialogAction(text = "关闭", onClick = { droidspacesDialogVisible = false })
-        }
-        Dialog(
-            onDismissRequest = { if (!droidspacesDownloading) droidspacesDialogVisible = false },
-            title = "Droidspaces 模块",
-            placement = placement,
-            confirmAction = confirm,
-            dismissAction = dismiss,
-            material = material,
-            backdrop = backdrop,
-            visible = droidspacesDialogVisible
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = CouiDialogDefaults.contentPadding)
-            ) {
-                when {
-                    droidspacesLoading -> BasicText(
-                        text = "正在获取最新 release…",
-                        style = CouiTheme.typography.body.copy(
-                            fontSize = 14.sp,
-                            color = scheme.onSurfaceVariant,
-                            textAlign = TextAlign.Start
-                        )
-                    )
-                    release == null -> BasicText(
-                        text = droidspacesError ?: "获取最新 release 失败",
-                        style = CouiTheme.typography.body.copy(
-                            fontSize = 14.sp,
-                            color = scheme.onSurfaceVariant,
-                            textAlign = TextAlign.Start
-                        )
-                    )
-                    else -> {
-                        Text(
-                            text = "最新版本 ${release.version}",
-                            kind = CouiTextKind.ItemTitle,
-                            color = scheme.onSurface,
-                            textAlign = TextAlign.Start
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "${release.assetName} · ${formatSize(release.assetSize)}",
-                            kind = CouiTextKind.ItemSummary,
-                            color = scheme.onSurfaceVariant,
-                            textAlign = TextAlign.Start
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        if (savedPath == null) {
-                            DialogBody(release.changelog.ifBlank { "无更新说明" })
-                        } else {
-                            Text(
-                                text = "已保存到：",
-                                kind = CouiTextKind.ItemSummary,
-                                color = scheme.onSurfaceVariant,
-                                textAlign = TextAlign.Start
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            SelectionContainer {
-                                BasicText(
-                                    text = savedPath,
-                                    style = CouiTheme.typography.body.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 12.sp,
-                                        lineHeight = 18.sp,
-                                        color = scheme.onSurface
-                                    )
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            BasicText(
-                                text = "请到 KernelSU 管理器 → 模块 → 安装，选择该文件刷入。",
-                                style = CouiTheme.typography.body.copy(
-                                    fontSize = 14.sp,
-                                    lineHeight = 21.sp,
-                                    color = scheme.onSurface,
-                                    textAlign = TextAlign.Start
-                                )
-                            )
-                        }
-                        droidspacesError?.let {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = it,
-                                kind = CouiTextKind.ItemSummary,
-                                color = errorColor,
-                                textAlign = TextAlign.Start
-                            )
-                        }
-                        if (droidspacesDownloading) {
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = "正在下载 ${(droidspacesProgress * 100).toInt()}%",
-                                kind = CouiTextKind.ItemSummary,
-                                color = scheme.onSurface,
-                                textAlign = TextAlign.Start
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            CouiProgressIndicator(droidspacesProgress)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private fun installApk(file: File): Boolean {
         if (!packageManager.canRequestPackageInstalls()) {
             Toast.makeText(this, "请允许安装未知应用后再次点击安装", Toast.LENGTH_LONG).show()
@@ -1982,9 +1551,9 @@ class MainActivity : ComponentActivity() {
             item {
                 InfoCard(
                     kernelVersion = kernelVersion,
-                    exploit = exploit,
-                    exploitChoices = exploitChoices(),
-                    onSelectExploit = { selectExploit(it) },
+                    selected = exploit,
+                    choices = backendChoices,
+                    onSelect = { selectExploit(it) },
                     deviceModel = deviceModel,
                     fingerprint = Build.FINGERPRINT,
                     selinux = selinuxText
@@ -1997,8 +1566,7 @@ class MainActivity : ComponentActivity() {
     private fun StatusCard(granted: Boolean) {
         val dark = CouiTheme.isDark
         val colors = CouiPageDefaults.themeColors(dark)
-        val backendName = PrivService.pick()?.label
-            ?: if (BuildConfig.LITE) "Stellar" else "Shark Shell"
+        val backendName = ShellChannels.current()?.label ?: "Stellar"
         val greenBg = if (dark) Color(0xFF142E1D) else Color(0xFFE3F9E8)
         val greenTint = if (dark) CouiColor.Night.GREEN else CouiColor.Day.GREEN
         val heroTitleStyle = rememberCouiTextStyle(CouiTextKind.HomeTitle).copy(
@@ -2053,40 +1621,12 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PrimaryActionCard() {
-        if (!BuildConfig.LITE && !binderReady && !busy && !activating) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = CouiPageDefaults.horizontalMargin)
-                    .padding(top = CouiPageDefaults.groupSpacing),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                CouiButton(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    onClick = { startShellActivation() },
-                    style = CouiButtonStyle.Primary
-                ) {
-                    Text(text = "无线调试", kind = CouiTextKind.Button)
-                }
-                CouiButton(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    onClick = { showWiredAdb = true },
-                    style = CouiButtonStyle.Secondary
-                ) {
-                    Text(text = "有线 ADB", kind = CouiTextKind.Button)
-                }
-            }
-            return
-        }
+        val appContext = exploit?.profile?.context == ExecutionContext.APP
         val label = when {
             busy -> "运行中…"
-            activating -> "连接特权服务中…"
-            !binderReady -> if (BuildConfig.LITE) "Stellar 未运行（点击打开）" else "连接特权服务"
-            !authorized -> if (BuildConfig.LITE) "授权 Stellar" else "授权特权服务"
+            appContext -> "一键越狱（APP 上下文）"
+            !binderReady -> "Stellar 未运行（点击打开）"
+            !authorized -> "授权 Stellar / Shizuku"
             ksuActive -> "校验 / 再次越狱"
             else -> "一键越狱"
         }
@@ -2097,82 +1637,19 @@ class MainActivity : ComponentActivity() {
                 .padding(top = CouiPageDefaults.groupSpacing)
                 .height(50.dp),
             onClick = {
-                if (!busy && !activating) {
+                if (!busy) {
                     when {
-                        !binderReady -> if (BuildConfig.LITE) {
-                            PrivService.openManager(this@MainActivity)
-                        } else {
-                            startShellActivation()
-                        }
-                        !authorized -> PrivService.request(REQ_SHIZUKU)
+                        appContext -> runFlow()
+                        !binderReady -> ShellChannels.openManager(this@MainActivity)
+                        !authorized -> ShellChannels.request(REQ_SHIZUKU)
                         else -> runFlow()
                     }
                 }
             },
-            enabled = !busy && !activating,
+            enabled = !busy,
             style = CouiButtonStyle.Primary
         ) {
             Text(text = label, kind = CouiTextKind.Button)
-        }
-    }
-
-    @Composable
-    private fun WiredAdbDialog() {
-        val scheme = CouiTheme.colorScheme
-        val command = remember { SharkShell.adbCommand(this@MainActivity) }
-        val placement = rememberDialogPlacement()
-        val (material, backdrop) = rememberDialogMaterial()
-        val copy = CouiDialogAction(
-            text = "复制",
-            onClick = {
-                runCatching {
-                    getSystemService(android.content.ClipboardManager::class.java)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("adb", command))
-                    addLog("已复制有线 ADB 激活命令")
-                }
-                showWiredAdb = false
-            },
-            style = CouiDialogActionStyle.Primary
-        )
-        val dismiss = CouiDialogAction(text = "取消", onClick = { showWiredAdb = false })
-        Dialog(
-            onDismissRequest = { showWiredAdb = false },
-            title = "有线 ADB 激活",
-            placement = placement,
-            confirmAction = copy,
-            dismissAction = dismiss,
-            material = material,
-            backdrop = backdrop,
-            visible = showWiredAdb
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = CouiDialogDefaults.contentPadding)
-            ) {
-                BasicText(
-                    text = "手机连接电脑并开启 USB 调试后执行：",
-                    style = CouiTheme.typography.body.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 21.sp,
-                        color = scheme.onSurface,
-                        textAlign = TextAlign.Start
-                    )
-                )
-                Spacer(Modifier.height(8.dp))
-                SelectionContainer {
-                    BasicText(
-                        text = command,
-                        style = CouiTheme.typography.body.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            color = scheme.onSurfaceVariant,
-                            textAlign = TextAlign.Start
-                        )
-                    )
-                }
-            }
         }
     }
 
@@ -2185,7 +1662,7 @@ class MainActivity : ComponentActivity() {
                 title = "ROOT管理器",
                 values = managerChoices(),
                 selected = manager,
-                label = { it.fullLabel },
+                label = { it.displayName },
                 position = GroupItemPosition.FIRST
             ) { selectManager(it) }
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
@@ -2246,13 +1723,17 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.widthIn(max = 160.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
                             text = label(selected),
                             kind = CouiTextKind.ItemValue,
                             color = if (enabled) colors.summary else colors.disabled,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         CouiIcon(
                             modifier = Modifier.padding(start = 4.dp).size(18.dp),
@@ -2290,9 +1771,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun InfoCard(
         kernelVersion: String,
-        exploit: ExploitKind,
-        exploitChoices: List<ExploitKind>,
-        onSelectExploit: (ExploitKind) -> Unit,
+        selected: BackendProfileMatch?,
+        choices: List<BackendProfileMatch>,
+        onSelect: (BackendProfileMatch) -> Unit,
         deviceModel: String,
         fingerprint: String,
         selinux: String
@@ -2306,21 +1787,21 @@ class MainActivity : ComponentActivity() {
                 position = GroupItemPosition.FIRST
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
-            if (exploitChoices.size > 1) {
+            if (choices.size > 1) {
                 DropdownItem(
                     icon = ImageVector.vectorResource(R.drawable.ic_duotone_exploit),
-                    title = "漏洞利用方式",
-                    values = exploitChoices,
-                    selected = exploit,
-                    label = { it.fullLabel },
+                    title = "提权后端",
+                    values = choices,
+                    selected = selected ?: choices.first(),
+                    label = { it.displayLabel },
                     position = GroupItemPosition.MIDDLE,
-                    onSelect = onSelectExploit
+                    onSelect = onSelect
                 )
             } else {
                 SettingItem(
                     icon = ImageVector.vectorResource(R.drawable.ic_duotone_exploit),
-                    title = "漏洞利用方式",
-                    summary = exploit.fullLabel,
+                    title = "提权后端",
+                    summary = selected?.displayLabel ?: "当前机型不支持",
                     position = GroupItemPosition.MIDDLE
                 )
             }
@@ -2353,36 +1834,11 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun ExtrasPage(onBack: () -> Unit) {
         val colors = CouiPageDefaults.themeColors()
-        val errorColor = if (CouiTheme.isDark) CouiColor.Night.RED else CouiColor.Day.RED
         val listState = rememberLazyListState()
         val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(listState)
         val density = LocalDensity.current
-        LaunchedEffect(exploit) {
-            if (BuildConfig.LITE || !supportsUniversal()) {
-                universalLoaded = false
-                return@LaunchedEffect
-            }
-            val (rc, text) = withContext(Dispatchers.IO) {
-                runRootCommand("cat /proc/kernelsu_manager", 20)
-            }
-            universalLoaded = rc == 0 && text.isNotEmpty()
-            if (!universalLoaded) {
-                addLog("Universal KO check failed: rc=$rc ${text.take(80)}")
-            }
-        }
         val postJailbreakRows = buildList<@Composable (GroupItemPosition) -> Unit> {
-            if (exploit != ExploitKind.UNSUPPORTED) {
-                if (!BuildConfig.LITE && showsOplusOnlyOptions()) {
-                    add { pos ->
-                        SettingSwitchItem(
-                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_bell_off),
-                            title = "越狱后禁用安全弹窗",
-                            checked = antiRootGuard,
-                            position = pos,
-                            onCheckedChange = { updateAntiRootGuard(it) }
-                        )
-                    }
-                }
+            if (exploit != null) {
                 add { pos ->
                     SettingSwitchItem(
                         icon = ImageVector.vectorResource(R.drawable.ic_duotone_restart),
@@ -2414,45 +1870,10 @@ class MainActivity : ComponentActivity() {
                         onCheckedChange = { updateCleanModules(it) }
                     )
                 }
-                if (!BuildConfig.LITE && showsOplusOnlyOptions()) {
-                    add { pos ->
-                        SettingSwitchItem(
-                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_shield_search),
-                            title = "越狱后卸载内核安全防护",
-                            checked = unloadGuard,
-                            position = pos,
-                            onCheckedChange = { updateUnloadGuard(it) }
-                        )
-                    }
-                }
             }
         }
         val runtimeRows = buildList<@Composable (GroupItemPosition) -> Unit> {
-            if (exploit != ExploitKind.UNSUPPORTED) {
-                if (!BuildConfig.LITE && supportsChaseRetry()) {
-                    add { pos ->
-                        SettingSwitchItem(
-                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_refresh),
-                            title = "打偏后追页重试",
-                            checked = chaseRetry,
-                            position = pos,
-                            onCheckedChange = { updateChaseRetry(it) }
-                        )
-                    }
-                }
-                if (!BuildConfig.LITE) {
-                    add { pos ->
-                        SettingSwitchItem(
-                            icon = ImageVector.vectorResource(R.drawable.ic_duotone_power),
-                            title = "开机自动越狱",
-                            checked = autoJailbreak,
-                            position = pos,
-                            onCheckedChange = { updateAutoJailbreak(it) }
-                        )
-                    }
-                }
-            }
-            if (supportsSusfs()) {
+            if (exploit != null && supportsSusfs()) {
                 add { pos ->
                     SettingSwitchItem(
                         icon = ImageVector.vectorResource(R.drawable.ic_duotone_extension),
@@ -2463,7 +1884,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            if (supportsVfs()) {
+            if (exploit != null && supportsVfs()) {
                 add { pos ->
                     SettingSwitchItem(
                         icon = ImageVector.vectorResource(R.drawable.ic_duotone_vfs),
@@ -2527,44 +1948,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                if (!BuildConfig.LITE && supportsUniversal() && universalLoaded) {
-                    item {
-                        Group(title = "管理器", colors = colors) {
-                            DropdownItem(
-                                icon = ImageVector.vectorResource(R.drawable.ic_duotone_swap),
-                                title = "管理器热切换",
-                                values = hotManagerChoices(),
-                                selected = hotManager,
-                                label = { it.fullLabel },
-                                position = GroupItemPosition.SINGLE,
-                                enabled = !hotSwitchBusy
-                            ) { target ->
-                                hotManager = target
-                                switchHotManager(target)
-                            }
-                        }
-                        hotSwitchError?.let {
-                            Footer(text = it, color = errorColor)
-                        }
-                    }
-                }
-                if (!BuildConfig.LITE && exploit == ExploitKind.CVE61821) {
-                    item {
-                        Group(
-                            title = "Droidspaces 支持",
-                            footer = "下载最新的 droidspaces_lkm 模块，保存到 Download/Shark，之后到 KernelSU 管理器刷入。",
-                            colors = colors
-                        ) {
-                            SettingItem(
-                                icon = ImageVector.vectorResource(R.drawable.ic_duotone_download),
-                                title = "下载模块",
-                                position = GroupItemPosition.SINGLE,
-                                onClick = { openDroidspacesDialog() },
-                                trailing = { Chevron() }
-                            )
-                        }
-                    }
-                }
             }
         }
     }
@@ -2580,8 +1963,7 @@ class MainActivity : ComponentActivity() {
         val density = LocalDensity.current
         val markdown = remember {
             runCatching {
-                val asset = if (BuildConfig.LITE) "manual_lite.md" else "manual.md"
-                context.assets.open(asset).bufferedReader().use { it.readText() }
+                context.assets.open("manual.md").bufferedReader().use { it.readText() }
             }.getOrElse { "# 使用手册\n\n手册内容读取失败。" }
         }
         val blocks = remember(markdown) { parseManualMarkdown(markdown) }
@@ -3265,7 +2647,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         Text(
-                            text = if (BuildConfig.LITE) "Shark Lite" else "Shark",
+                            text = "Shark",
                             kind = CouiTextKind.TopBar,
                             color = colors.title
                         )
@@ -3459,9 +2841,8 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun addLog(line: String) {
-        Log.i("PYB110", line)
+        Log.i("SharkBackend", line)
         val stamp = timeFmt.format(java.util.Date())
-        HistoryStore.append("$stamp  $line")
         if (line.startsWith("DG|")) {
             runOnUiThread {
                 diagLines.add("$stamp  ${line.removePrefix("DG|")}")
@@ -3502,41 +2883,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshAuth() {
-        authorized = PrivService.granted()
+        authorized = ShellChannels.granted()
     }
 
     private fun refreshKsuAsync() {
-        if (PrivService.pick() == null) return
+        if (ShellChannels.current() == null) return
         lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val (active, se) = readDeviceState()
-                withContext(Dispatchers.Main) {
-                    ksuActive = active
-                    selinuxText = se
-                }
-            } catch (t: Throwable) {
-                // binder 未就绪时静默
+            val active = controller.isManagerLive()
+            val se = DeviceInfo.mapSelinux(DeviceInfo.selinuxRaw())
+            withContext(Dispatchers.Main) {
+                ksuActive = active
+                selinuxText = se
             }
         }
-    }
-
-    private fun readDeviceState(): Pair<Boolean, String> {
-        val p = PrivService.newProcess(
-            arrayOf("sh", "-c", "if grep -q '^kernelsu .* Live ' /proc/modules; then echo YES; elif timeout 3 su -c id 2>/dev/null | grep -q uid=0; then echo YES; else echo NO; fi; getenforce"),
-            shizukuEnv(), "/"
-        )
-        val lines = p.getInputStream()
-            .bufferedReader().readLines()
-        p.waitFor()
-        val active = lines.getOrNull(0)?.trim() == "YES"
-        val se = mapSelinux(lines.getOrNull(1)?.trim().orEmpty())
-        return active to se
-    }
-
-    private fun updateAntiRootGuard(value: Boolean) {
-        antiRootGuard = value
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("antiroot_guard", value).apply()
-        addLog("Anti-root guard: ${if (value) "on (stop riskdetect HAL; restored on reboot)" else "off"}")
     }
 
     private fun updateSoftRebootAfter(value: Boolean) {
@@ -3569,12 +2928,6 @@ class MainActivity : ComponentActivity() {
         else -> "${minutes}Min后"
     }
 
-    private fun updateUnloadGuard(value: Boolean) {
-        unloadGuard = value
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("unload_guard", value).apply()
-        addLog("Unload kernel security guard after jailbreak: ${if (value) "on" else "off"}")
-    }
-
     private fun updateSusfsSupport(value: Boolean) {
         susfsSupport = value
         getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("susfs_support", value).apply()
@@ -3587,381 +2940,121 @@ class MainActivity : ComponentActivity() {
         addLog("VFS support: ${if (value) "on (load hybridmount ko after jailbreak)" else "off"}")
     }
 
-    private fun updateChaseRetry(value: Boolean) {
-        chaseRetry = value
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("chase_retry", value).apply()
-        addLog("Chase retry: ${if (value) "on (retry a missed victim page)" else "off"}")
-    }
-
-    private fun updateAutoJailbreak(value: Boolean) {
-        autoJailbreak = value
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("auto_jailbreak", value).apply()
-        addLog("Boot auto-jailbreak: ${if (value) "on" else "off"}")
-        if (!value) return
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
-        }
-        val power = getSystemService(PowerManager::class.java)
-        if (!power.isIgnoringBatteryOptimizations(packageName)) {
-            runCatching {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:$packageName")
-                    )
-                )
-            }.onFailure { addLog("Battery optimization request failed: $it") }
-        }
-        if (Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)) {
-            showAutoStart = true
-        }
-    }
-
-    private fun openAutoStartSettings(): Boolean {
-        val candidates = listOf(
-            Intent().setComponent(
-                ComponentName(
-                    "com.miui.securitycenter",
-                    "com.miui.permcenter.autostart.AutoStartManagementActivity"
-                )
-            ),
-            Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT)
-        )
-        for (intent in candidates) {
-            if (runCatching { startActivity(intent); true }.getOrDefault(false)) return true
-        }
-        return false
-    }
-
-    private fun exploitChoices(): List<ExploitKind> =
-        JailbreakCore.methodsFor(kernelVersion).mapNotNull { name ->
-            runCatching { ExploitKind.valueOf(name) }.getOrNull()
-        }
-
-    private fun selectExploit(kind: ExploitKind) {
-        exploit = kind
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit()
-            .putString("exploit_method", kind.name)
+    private fun selectExploit(choice: BackendProfileMatch) {
+        if (busy) return
+        exploit = choice
+        getSharedPreferences("shark_backend", MODE_PRIVATE).edit()
+            .putString("backend_id", choice.backend.id.value)
+            .putString("profile_id", choice.profile.id)
             .apply()
-        addLog("Exploit method selected: ${kind.fullLabel}")
+        addLog("Backend selected: ${choice.label}")
     }
 
-    private fun selectManager(kind: ManagerKind) {
+    private fun selectManager(kind: ManagerProfile) {
+        if (busy) return
         manager = kind
-        dynamicSwitching = kind == ManagerKind.DYNAMIC
-        if (dynamicSwitching) {
-            hotManager = ManagerKind.KERNELSU
-        }
-        getSharedPreferences("pyb110", MODE_PRIVATE).edit()
-            .putString("manager", kind.name)
-            .putBoolean("dynamic_switching", dynamicSwitching)
+        getSharedPreferences("shark_backend", MODE_PRIVATE).edit()
+            .putString("manager_id", kind.id.value)
             .apply()
-        addLog(
-            if (dynamicSwitching) "ROOT manager selected: Dynamic Switching (universal LKM, initial KernelSU)"
-            else "ROOT manager selected: ${kind.fullLabel}"
-        )
+        addLog("ROOT manager selected: ${kind.displayName}")
     }
-
-    /**
-     * Prefer the App's own KernelSU grant.
-     * The hot-switch card must not disappear just because the privileged
-     * backend is not running while the App itself already has root.
-     */
-    private fun runRootCommand(script: String, timeoutSeconds: Long = 8): Pair<Int, String> {
-        var directFailure: Pair<Int, String>? = null
-        runCatching {
-            val p = ProcessBuilder("/system/bin/su", "-c", script).redirectErrorStream(true).start()
-            if (p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-                val out = p.inputStream.bufferedReader().readText().trim()
-                val result = p.exitValue() to out
-                if (result.first == 0) return result
-                directFailure = result
-            } else {
-                p.destroyForcibly()
-                directFailure = -2 to "su timeout"
-            }
-        }
-        val fallback = runCatching {
-            val p = PrivService.newProcess(arrayOf("su", "-c", script), shizukuEnv(), "/")
-            val out = p.getInputStream().bufferedReader().readText().trim()
-            p.waitFor() to out
-        }.getOrElse { -1 to (it.message ?: "root command failed") }
-        return if (fallback.first == 0) fallback else (directFailure ?: fallback)
-    }
-
-    private fun switchHotManager(kind: ManagerKind) {
-        if (hotSwitchBusy || kind == ManagerKind.DYNAMIC) return
-        hotSwitchBusy = true
-        lifecycleScope.launch(Dispatchers.IO) {
-            val pkg = kind.pkg
-            val appInfo = runCatching {
-                packageManager.getPackageInfo(pkg, 0).applicationInfo
-            }.getOrNull()
-            if (appInfo == null) {
-                withContext(Dispatchers.Main) {
-                    hotSwitchBusy = false
-                    addLog("Hot switch -> ${kind.fullLabel} failed: package not installed")
-                }
-                return@launch
-            }
-            val apk = appInfo.sourceDir
-            val uid = appInfo.uid
-            val script = "printf '%s %u %s' '$pkg' $uid '$apk' > /proc/kernelsu_manager"
-            val (rc, out) = runRootCommand(script, 20)
-            if (rc == 0) {
-                runRootCommand("am force-stop '$pkg'", 10)
-            }
-            withContext(Dispatchers.Main) {
-                hotSwitchBusy = false
-                if (rc == 0) {
-                    hotSwitchError = null
-                    addLog("Hot switch -> ${kind.fullLabel} (rc=0)")
-                    val intent = packageManager.getLaunchIntentForPackage(pkg)
-                    if (intent != null) {
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-                        runCatching { startActivity(intent) }
-                            .onFailure { addLog("Failed to open ${kind.fullLabel}: $it") }
-                    } else {
-                        addLog("Manager launch entry not found: $pkg")
-                    }
-                } else {
-                    hotSwitchError = "切换失败：rc=$rc ${out.take(120)}"
-                    addLog("Hot switch -> ${kind.fullLabel} failed rc=$rc ${out.take(120)}")
-                }
-            }
-        }
-    }
-
-    private fun resolveDeviceName(): String = JailbreakCore.resolveDeviceName()
 
     private fun refreshStaticStateAsync() {
         lifecycleScope.launch(Dispatchers.IO) {
-            val raw = getSELinuxStatusRaw()
-            withContext(Dispatchers.Main) { selinuxText = mapSelinux(raw) }
+            val text = DeviceInfo.mapSelinux(DeviceInfo.selinuxRaw())
+            withContext(Dispatchers.Main) { selinuxText = text }
         }
     }
 
-    private fun getSELinuxStatusRaw(): String = try {
-        val process = ProcessBuilder("getenforce").start()
-        val stdout = process.inputStream.bufferedReader().readText().trim()
-        val stderr = process.errorStream.bufferedReader().readText().trim()
-        val ok = process.waitFor() == 0
-        if (ok) {
-            when (stdout) {
-                "Enforcing", "Permissive", "Disabled" -> stdout
-                else -> "Unknown"
-            }
-        } else if (stderr.endsWith("Permission denied")) {
-            "Enforcing"
-        } else {
-            "Unknown"
-        }
-    } catch (t: Throwable) {
-        "Unknown"
-    }
-
-    private fun mapSelinux(raw: String): String = when (raw) {
-        "Enforcing" -> "强制执行 (Enforcing)"
-        "Permissive" -> "宽容模式 (Permissive)"
-        "Disabled" -> "已禁用"
-        else -> "未知"
-    }
-
-    private fun shizukuEnv(): Array<String> = arrayOf(
-        "PATH=/system/bin:/system/xbin:/data/adb/ksu/bin",
-        "HOME=/"
-    )
-
-    /** Remove leftover KernelSU/Magisk module trees once the runner is live. */
-    private fun cleanModuleDirs() {
-        val script =
-            "K=\$(pm path '${manager.pkg}' 2>/dev/null | head -n1 | sed 's/^package://'); " +
-                "K=\${K%/base.apk}/lib/arm64/libksud.so; " +
-                "[ -x \"\$K\" ] || K=/data/adb/ksu/bin/ksud; " +
-                "[ -x \"\$K\" ] || K=/data/adb/ksud; " +
-                "printf 'find /data/adb/modules /data/adb/modules_update " +
-                "/data/adb/modules_updates -mindepth 1 -maxdepth 1 " +
-                "-exec rm -rf {} + 2>/dev/null\\n' | \"\$K\" debug su"
-        val rc = runCatching {
-            PrivService.newProcess(arrayOf("sh", "-c", script), shizukuEnv(), "/").waitFor()
-        }.getOrDefault(-1)
-        addLog("Module dirs cleanup rc=$rc")
-    }
-
-    private fun launchManager() {
-        val intent = packageManager.getLaunchIntentForPackage(manager.pkg)
+    private fun launchManager(managerId: String?) {
+        val target = ManagerCatalog.byId(managerId ?: manager.id.value) ?: manager
+        val intent = packageManager.getLaunchIntentForPackage(target.packageName)
         if (intent == null) {
-            addLog("Manager launch entry not found: ${manager.pkg}")
+            addLog("Manager launch entry not found: ${target.packageName}")
             return
         }
-        /* ksud's late-load and the runner already restart the manager; just
-         * bring it up (or to the front) once, without force-stopping it and
-         * causing a second visible open/close cycle. */
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         runCatching { startActivity(intent) }
             .onFailure { addLog("Failed to open manager: $it") }
     }
 
     private fun runFlow() {
-        if (!RunLock.tryAcquire()) {
-            Toast.makeText(this, "已有越狱任务在运行", Toast.LENGTH_SHORT).show()
+        val choice = exploit
+        if (choice == null) {
+            Toast.makeText(
+                this,
+                "当前机型/内核不受支持：$kernelVersion",
+                Toast.LENGTH_LONG,
+            ).show()
             return
         }
+        if (busy) return
         busy = true
+        val device = DeviceContextFactory.current(manager.id.value)
+        val options = BackendOptions(
+            antiRootGuard = antiRootGuard,
+            unloadGuard = unloadGuard,
+            susfsSupport = susfsSupport,
+            vfsSupport = vfsSupport,
+            chaseRetry = chaseRetry,
+        )
         val softReboot = softRebootAfter
-        val startedAt = System.currentTimeMillis()
-        HistoryStore.start(applicationContext, manager.fullLabel, exploit.fullLabel, kernelVersion, deviceModel)
-        lifecycleScope.launch(Dispatchers.IO) {
-            var success = false
-            var exit = -1
-            try {
-                if (exploit == ExploitKind.UNSUPPORTED) {
-                    withContext(Dispatchers.Main) {
-                        android.widget.Toast.makeText(
-                            applicationContext,
-                            "当前机型/内核不受支持：$kernelVersion",
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
+        val delayMin = softRebootDelayMin
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                controller.run(device, choice, manager.id.value, options) { line ->
+                    runOnUiThread { addLog(line) }
+                }
+            }
+            withContext(Dispatchers.Main) {
+                busy = false
+                ksuActive = result.success || ksuActive
+                if (!result.success) {
+                    addLog("SharkBackend: ${result.errorCode} ${result.message}")
+                    Toast.makeText(
+                        applicationContext,
+                        "${result.errorCode}: ${result.message}",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    return@withContext
+                }
+                addLog("SharkBackend: ${result.message}")
+                val resolvedManagerId = result.managerId ?: manager.id.value
+                if (cleanModulesAfter) {
+                    val ok = withContext(Dispatchers.IO) {
+                        controller.cleanModuleDirs(device, resolvedManagerId) { line ->
+                            runOnUiThread { addLog(line) }
+                        }
                     }
-                    return@launch
+                    addLog("Module dirs cleanup ${if (ok) "ok" else "failed"}")
                 }
-                if (PrivService.pick() == null) {
-                    addLog(if (BuildConfig.LITE) "Stellar/Shizuku 未连接，请先授权"
-                    else "Shark Shell 未连接")
-                    return@launch
-                }
-                val (alreadyActive, _) = readDeviceState()
-                val ksudPreflight = PrivService.newProcess(
-                    arrayOf("sh", "-c",
-                        "[ -n \"$(pm path '${manager.pkg}' 2>/dev/null)\" ]"),
-                    shizukuEnv(), "/"
-                ).waitFor()
-                if (ksudPreflight != 0) {
-                    addLog("Manager not installed: ${manager.pkg}. Install the manager APK first; ksud is executed from its APK, no bundled copy.")
-                    return@launch
-                }
-                val nativeDir = applicationInfo.nativeLibraryDir
-                addLog("Starting ${exploit.fullLabel}")
-                val cmd = when (exploit) {
-                    ExploitKind.CVE61821 -> arrayOf(
-                        if (isPlantCore61821())
-                            if (BuildConfig.VIVO_IQOO_SUPPORT &&
-                                BuildConfig.VIVO_61821_SUPPORT
-                            ) "$nativeDir/libk61821p.so"
-                            else "$nativeDir/libk61821x.so"
-                        else
-                            "$nativeDir/libk61821.so",
-                        "run"
-                    )
-                    ExploitKind.CVE61269 -> arrayOf("$nativeDir/libk61269.so", "run")
-                    ExploitKind.CVE61238 -> arrayOf("$nativeDir/libk61238.so", "run")
-                    ExploitKind.CVE61258 -> arrayOf(
-                        if (BuildConfig.VIVO_IQOO_SUPPORT)
-                            "$nativeDir/libk61258.so"
-                        else
-                            "$nativeDir/libk61258x.so",
-                        "run"
-                    )
-                    ExploitKind.CVE61223 -> arrayOf("$nativeDir/libk61223.so", "run")
-                    ExploitKind.CVE66118 -> arrayOf("$nativeDir/libk66118.so", "run")
-                    ExploitKind.CVE66127 -> arrayOf("$nativeDir/libk66127.so", "run")
-                    ExploitKind.CVE61157 -> arrayOf("$nativeDir/libk61157.so", "run")
-                    ExploitKind.WACOM61821 -> arrayOf("$nativeDir/libk61821w.so", "run")
-                    ExploitKind.WACOM61821R -> arrayOf("$nativeDir/libk61821r.so", "run")
-                    ExploitKind.WACOM61269R -> arrayOf("$nativeDir/libk61821r.so", "run")
-                    ExploitKind.WACOM61258 -> arrayOf("$nativeDir/libk61258w.so", "-p", "-s", "-k")
-                    ExploitKind.WACOM61258X -> arrayOf("$nativeDir/libk61258WX.so", "run")
-                    ExploitKind.UNSUPPORTED -> null
-                } ?: run {
-                    withContext(Dispatchers.Main) {
-                        android.widget.Toast.makeText(
-                            applicationContext,
-                            "当前机型/内核不受支持：$kernelVersion",
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    return@launch
-                }
-                val rc = runStreaming(cmd, nativeDir)
-                exit = rc
-                addLog("exploit exit=$rc")
-                var (active, se) = readDeviceState()
-                /* The 99490 payload verifies "chain done kernelsu_live=true"
-                 * itself and returns 0 only then; the immediate probe can
-                 * race the manager restart, so trust the payload for it. */
-                if (rc == 0 && exploit == ExploitKind.WACOM61258X) active = true
-                success = rc == 0 && active
-                withContext(Dispatchers.Main) {
-                    ksuActive = active
-                    selinuxText = se
-                }
-                addLog(if (active) "KernelSU module loaded" else "KernelSU module not loaded")
-                if (rc == 0 && active && !BuildConfig.LITE) {
-                    withContext(Dispatchers.IO) {
-                        Bootstrap.ensurePrivileges(applicationContext) { addLog(it) }
-                    }
-                }
-                if (rc == 0 && active && cleanModulesAfter) {
-                    cleanModuleDirs()
-                }
-                if (rc == 0 && active && !softReboot) {
-                    withContext(Dispatchers.Main) { launchManager() }
-                }
-                if (softReboot && rc == 0 && active) {
-                    val delayMin = softRebootDelayMin
-
+                if (!softReboot) launchManager(resolvedManagerId)
+                if (softReboot) {
                     softRebootJob?.cancel()
                     softRebootJob = lifecycleScope.launch(Dispatchers.IO) {
                         if (delayMin > 0) {
-                            addLog("Jailbreak complete; restarting zygote in ${softRebootDelayLabel(delayMin)}")
+                            runOnUiThread {
+                                addLog("Jailbreak complete; restarting zygote in ${softRebootDelayLabel(delayMin)}")
+                            }
                             delay(delayMin * 60_000L)
                         } else {
-                            addLog("Jailbreak complete; restarting zygote")
+                            runOnUiThread { addLog("Jailbreak complete; restarting zygote") }
                         }
-                        val rebootRc = runCatching {
-                            PrivService.newProcess(
-                                arrayOf("su", "-c", "setprop ctl.restart zygote"),
-                                shizukuEnv(), "/"
-                            ).waitFor()
-                        }.getOrDefault(-1)
-                        if (rebootRc != 0) addLog("Soft reboot failed rc=$rebootRc")
+                        val ok = controller.softReboot(device, resolvedManagerId) { line ->
+                            runOnUiThread { addLog(line) }
+                        }
+                        if (!ok) runOnUiThread { addLog("Soft reboot failed") }
                     }
                 }
-            } catch (t: Throwable) {
-                addLog("ERROR: $t")
-            } finally {
-                HistoryStore.finish(success, exit, System.currentTimeMillis() - startedAt)
-                RunLock.release()
-                withContext(Dispatchers.Main) { busy = false }
             }
         }
-    }
-
-    private fun runStreaming(cmd: Array<String>, dir: String): Int {
-        val cfg = JailbreakCore.EnvConfig(
-            kind = exploit.name,
-            release = kernelVersion,
-            managerKind = manager.name,
-            antiRootGuard = if (BuildConfig.LITE) JailbreakCore.isOplusDevice() else antiRootGuard,
-            unloadGuard = if (BuildConfig.LITE) JailbreakCore.isOplusDevice() else unloadGuard,
-            susfsSupport = susfsSupport,
-            vfsSupport = vfsSupport,
-            universal = !BuildConfig.LITE && dynamicSwitching && supportsUniversal(),
-            chaseRetry = chaseRetry
-        )
-        val env = JailbreakCore.buildEnv(applicationContext, cfg, dir)
-        return JailbreakCore.runStreaming(cmd, env, dir) { addLog(it) }
     }
 
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(permissionListener)
         Shizuku.removeBinderReceivedListener(binderListener)
-        if (BuildConfig.LITE) {
-            Stellar.removeRequestPermissionResultListener(stellarPermissionListener)
-            Stellar.removeBinderReceivedListener(stellarBinderListener)
-        }
+        Stellar.removeRequestPermissionResultListener(stellarPermissionListener)
+        Stellar.removeBinderReceivedListener(stellarBinderListener)
         super.onDestroy()
     }
 
@@ -3972,67 +3065,17 @@ class MainActivity : ComponentActivity() {
         ABOUT("关于")
     }
 
-    private enum class ExploitKind(val fullLabel: String) {
-        CVE61821("CVE-98260-6.18"),
-        WACOM61821("CVE-99491-6.18"),
-        WACOM61821R("CVE-99491-6.18 real_cred"),
-        WACOM61269R("CVE-99491-6.12 real_cred"),
-        WACOM61258("CVE-99491-6.12"),
-        WACOM61258X("CVE-99490-6.12"),
-        CVE61269("CVE-98260-6.12.69"),
-        CVE61238("CVE-98260-6.12.38"),
-        CVE61258("CVE-98260-6.12.58"),
-        CVE61223("CVE-98260-vivo-6.12.23"),
-        CVE66118("CVE-98260-6.6.118"),
-        CVE66127("CVE-98260-vivo-6.6.127"),
-        CVE61157("CVE-98260-6.1.157"),
-        UNSUPPORTED("当前机型不支持")
-    }
+    private fun supportsSusfs(): Boolean = exploit?.let {
+        LegacyPayloadPolicy.supportsSusfs(it.backend.id, kernelVersion)
+    } ?: false
 
-    private enum class ManagerKind(val fullLabel: String, val pkg: String, val manager: String) {
-        KERNELSU("KernelSU", "me.weishu.kernelsu", "kernelsu"),
-        FINASU("FinaSU", "me.yuki.fina", "finasu"),
-        NEXT("KernelSU Next", "com.rifsxd.ksunext", "next"),
-        BAKASU("BakaSU", "com.resukisu.resukisu", "bakasu"),
-        SUKISU("SukiSU Ultra", "com.sukisu.ultra", "sukisu"),
-        YUKISU("YukiSU", "org.rouyashiki.yukisu", "yukisu"),
-        SUKISU_NOVA("SukiSU Nova", "com.sukisu.nova", "sukisu_nova"),
-        DYNAMIC("Dynamic Switching", "me.weishu.kernelsu", "kernelsu")
-    }
+    private fun supportsVfs(): Boolean = exploit?.let {
+        LegacyPayloadPolicy.supportsVfs(it.backend.id, kernelVersion)
+    } ?: false
 
-    /** The OPPO anti-root actions only exist on the ColorOS family. */
-    private fun showsOplusOnlyOptions(): Boolean = JailbreakCore.isOplusDevice()
-
-    /** OriginOS 7 builds load the KSU LKM through the hooks_defend gate. */
-    private fun isGateKernel(): Boolean =
-        JailbreakCore.isGateKernel(exploit.name, kernelVersion)
-
-    private fun supportsUniversal(): Boolean = JailbreakCore.supportsUniversal(exploit.name)
-
-    private fun supportsSusfs(): Boolean =
-        JailbreakCore.supportsSusfs(exploit.name, isGateKernel())
-
-    private fun supportsVfs(): Boolean = JailbreakCore.supportsVfs(exploit.name)
-
-    private fun isPlantCore61821(): Boolean = JailbreakCore.isPlantCore61821(kernelVersion)
-
-    /** The 6.18.21 standalone chain has its own retry, not the page chase. */
-    private fun supportsChaseRetry(): Boolean =
-        JailbreakCore.supportsChaseRetry(exploit.name, kernelVersion)
-
-    private fun defaultChaseRetry(): Boolean = JailbreakCore.defaultChaseRetry(exploit.name)
-
-    private fun managerChoices(): List<ManagerKind> =
-        if (!BuildConfig.LITE && supportsUniversal()) ManagerKind.entries
-        else ManagerKind.entries.filter { it != ManagerKind.DYNAMIC }
-
-    private fun hotManagerChoices(): List<ManagerKind> =
-        ManagerKind.entries.filter { it != ManagerKind.DYNAMIC }
+    private fun managerChoices(): List<ManagerProfile> = ManagerCatalog.selectable()
 
     companion object {
         private const val REQ_SHIZUKU = 1001
-        private const val REQ_LOCAL_NET = 1002
-        private const val REQ_NOTIFICATIONS_ACT = 1003
-        private const val REQ_NOTIFICATIONS = 1004
     }
 }

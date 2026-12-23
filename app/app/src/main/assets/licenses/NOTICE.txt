@@ -1,118 +1,110 @@
-Third-party components
-======================
+Third-party components and backend provenance
+=============================================
 
 Project license
 ---------------
-Self-written code in this repository (App, exploit wrappers, build scripts)
-is licensed under GPL-3.0 (see LICENSE). Third-party components below keep
-their own licenses. The vendored kernel-module sources susfs4ksu-lkm and
-hybridmount, and the ko binaries built from them, remain GPL-2.0 as separate
-components.
+Self-written Shark application code is licensed under GPL-3.0 (see LICENSE).
+Each imported CVE backend keeps its own license under backends/<id>/LICENSE
+and NOTICE; the bundled SUSFS guard and Hybrid Mount sources/binaries remain
+GPL-2.0 as separate components.
 
-Supported managers (not bundled)
---------------------------------
-KernelSU, KernelSU Next, FinaSU, BakaSU and SukiSU Ultra are supported as
-externally installed managers. The App executes the ksud payload from the
-user-installed manager APK in place. The only bundled KSU-side binary is
-libksud_universal.so, the optional late-load loader for the universal
-profile-switch module described in entry 9.
+Product line
+------------
+Shark is a single product line (applicationId com.shark.kty). The former
+Full/Lite flavors, Shark Shell, ADB pairing, starter, Dynamic Switching,
+hot manager switch and universal ksud loader have been removed. The only
+external shell channels are Stellar (shell.stellar) and Shizuku
+(shell.shizuku).
 
-1. CVE-2026-98260 OnePlus 16 (PYB110) temporary root kit
-   Source: https://github.com/AzirX1337/CVE-2026-98260-OnePlus16-PYB110-Jailbreak
-   License: MIT
-   Used: background and flow reference for the 98260 branch. The CVE-2026-98260 sources now live in the standalone
-         CVE-2026-98260 repository; prebuilt runners are bundled as
-         lib/arm64-v8a/libk*.so. License text:
-         third_party/cve-2026-98260-LICENSES/AzirX1337-MIT.txt
+Supported root managers (not bundled)
+-------------------------------------
+KernelSU, KernelSU Next, FinaSU, BakaSU, SukiSU Ultra, YukiSU and SukiSU
+Nova are supported as externally installed managers. Shark resolves each
+manager's package, APK, native library directory, ksud/libksud.so, module
+name, legacy token and KMI through KsuManagerAdapter. Manager APKs and their
+ksud binaries remain external.
 
-2. Shizuku API
-   Source: https://github.com/RikkaApps/Shizuku-API
-   License: Apache-2.0
-   Used: remote process execution.
+Imported CVE backend bundles (VERIFIED, shipped in backends/)
+-------------------------------------------------------------
+All modified sources, scripts, profiles and build files were prepared in
+/Users/tubi/Desktop/CVE REPO/<repo>/ work copies. The original
+/Users/tubi/Desktop/CVE-* repositories were left read-only. Each bundle
+retains its upstream LICENSE/NOTICE and records its source commit in
+backend.json.
 
-3. SUSFS guard LKM (susfs4ksu-lkm)
-   Source: https://github.com/inforcqb/susfs4ksu-lkm (baseline b69dee4, rebased to 28b2e85)
-   License: GPL-2.0 (full text: lkm/susfs4ksu-lkm/LICENSE)
-   Used: vendored SUSFS loadable kernel module source under
-         lkm/susfs4ksu-lkm/. Local modifications for BTI kernels are listed in
-         lkm/susfs4ksu-lkm/MODIFICATIONS.md. The 6.18 build is shipped as
-         lib/arm64-v8a/libsusfs_guard_lkm.so and the 6.12 build as
-         lib/arm64-v8a/libsusfs_guard_lkm_612.so; both are loaded in place
-         from nativeLibraryDir.
+1. CVE-2026-98260 — POSIX CPU timer UAF (GPL-2.0-only)
+   Source: CVE-2026-98260 research work copy; upstream timer UAF references:
+   https://github.com/YuKongA/CVE-2026-98260 (MIT) and
+   https://github.com/AzirX1337/CVE-2026-98260-OnePlus16-PYB110-Jailbreak (MIT).
+   Bundled: libshark_backend_cve_2026_98260*.so. Twenty-eight profiles are
+   shipped. Twenty-seven use the installed manager's ksud late-load:
+   the original non-gate profiles, the six converted vivo/iQOO gate profiles
+   (g3977f, gcea, gdd6fd, g690108, g7dd0640, gd489d4a) with per-build full
+   kallsyms dumps, and g0a092 (non-gate in K61258_plant.c). The remaining
+   gc3e244 build has no full kallsyms dump and is the single explicit
+   legacy_prebound profile (original prebound + ksud insmod).
 
-4. YuKongA/CVE-2026-98260
-   Source: https://github.com/YuKongA/CVE-2026-98260
-   License: MIT (upstream license added 2026-11-12; copyright (c) 2026
-            YuKongA and woshigenm; full text:
-            third_party/cve-2026-98260-LICENSES/YuKongA-MIT.txt)
-   Used: timer UAF trigger and reclaim flow adapted from the 6.12.69-ex
-         branch's timer.c, tuned and shipped through the per-kernel runners
-         built from the standalone CVE-2026-98260 repository: libk61269.so (6.12.69),
-         libk61238.so (6.12.38), libk61258.so (6.12.58), libk61223.so
-         (6.12.23), libk66118.so (6.6.118) and libk66127.so (6.6.127).
+2. CVE-2026-99490 — Wacom shared->pen UAF (MPL-2.0)
+   Source: CVE-2026-99490 work copy; upstream Aoki-Shinshi/CVE-2026-99490
+   (MPL-2.0). The PD2505 6.12.58 payload was rebuilt in the work copy after
+   removing the manual P3_FINIT/prebound + finit_module fallback. The P3
+   6.18.21 g7fcbff chain was rebuilt with a live-kallsyms + manager ksud
+   late-load path. Both shipped profiles use the installed manager's late-load.
 
-5. Stellar (Shizuku fork) / Stellar API SDK
-   Source: https://github.com/roro2239/Stellar (manager),
-           https://github.com/roro2239/Stellar-API (SDK, JitPack com.github.roro2239:Stellar-API:1.0.3)
-   License: MPL-2.0 (Stellar modifications) / Apache-2.0 (Shizuku base code).
-   Used: privileged backend preferred at runtime (StellarProvider + roro.stellar API);
-         Shizuku (entry 2) remains the fallback backend.
+3. CVE-2026-99491 — Wacom dangling sibling touch_input UAF (GPL-2.0-only)
+   Source: CVE-2026-99491 work copy; 5.15 reference:
+   https://github.com/woshigenm/CVE-2026-99491 (GPL-2.0-only).
+   Bundled: tools/realcred exp as libshark_backend_cve_2026_99491.so with
+   three real_cred profiles, plus tools/w61258/exp61258 as
+   libshark_backend_cve_2026_99491_w61258.so with the vivo 6.12.58
+   gdf8d34 profile. The w61258 agent now uses a private live-kallsyms view
+   and the installed manager's ksud late-load.
 
-6. COUI-Kit
-   Source: https://github.com/ItosEO/COUI-Kit
-   License: MPL-2.0 (full text: app/src/main/assets/licenses/MPL-2.0.txt)
-   Used: UI component and effect library since v2.0
-         (io.github.itoseo:coui:17.0.2, io.github.itoseo:coui-icons:17.0.2).
+4. CVE-2026-143204 — TCP OOO-queue UAF ("Use-After-Rebirth") (GPL-2.0-only)
+   Source: CVE-2026-143204 work copy; research reference:
+   https://github.com/V4bel/UAR (no upstream license file; no upstream source
+   code bundled). Bundled: out/uar61821 (app context, 6.18.21 g5489049),
+   out/uar (shell context, 6.12.58 gdf8d34) and out/umh_ksu_helper.
 
-7. Hybrid Mount (VFS provider LKM)
-   Source: https://github.com/Hybrid-Mount/meta-hybrid_mount (VFS module,
-           fork of https://github.com/maxsteeel/nomount)
-   License: GPL-2.0-only (full text: lkm/hybridmount/LICENSE)
-   Used: vendored VFS provider kernel module source under lkm/hybridmount/,
-         built for GKI 6.18.21 by lkm/build-hybridmount.sh and shipped as
-         lib/arm64-v8a/libhybridmount.so (loaded only when the optional
-         "VFS 支持" switch is on). Import baseline and divergences are listed
-         in lkm/hybridmount/PROVENANCE.
+5. CVE-2026-143466 — stale pinet6 after IPV6_ADDRFORM (GPL-2.0-only)
+   Source: CVE-2026-143466 work copy. Bundled: cve143466 for the verified
+   6.12.58 gdf8d34 profile. The two 6.18.21 profiles are static-only and are
+   not shipped.
 
-8. AboutLibraries
-    Source: https://github.com/mikepenz/AboutLibraries
-    License: Apache-2.0
-    Used: Gradle plugin and core library that generate and parse the
-          dependency/license metadata shown on the in-app "开放源代码许可"
-          screen (com.mikepenz:aboutlibraries-core:15.2.0).
+6. CVE-2026-97935 — tracing named histogram trigger UAF (GPL-2.0-only)
+   Source: CVE-2026-97935 work copy. Bundled: static arm64 C harness as
+   libshark_backend_cve_2026_97935.so; the Python supervisor is host-side
+   only and is not needed on the device.
 
-9. Universal KSU profile-switch loader (libksud_universal.so)
-    Source: built from SukiSU Ultra v4.3.0-r1 (commit 0a4c3132)
-            https://github.com/SukiSU-Ultra/SukiSU-Ultra
-    License: GPL-3.0 (full text: app/src/main/assets/licenses/GPL-3.0.txt)
-    Used: optional 6.12 / 6.18 dual-KMI late-load loader that embeds the universal LKM
-          with KernelSU / KernelSU-Next / BakaSU / SukiSU / FinaSU profile
-          tables. Local modifications and build steps are documented in the
-          KSU-Universal project README. The manager APKs' own ksud binaries
-          remain external (see "Supported managers" above).
+Legacy-prebound exception (shipped)
+-----------------------------------
+- CVE-2026-98260 `k6_12_81_gc3e244` — no full kallsyms dump; shipped as the
+  single `legacy_prebound` profile with the original prebound + ksud insmod
+  path. All other vivo/iQOO profiles shipped in this APK use manager
+  late-load.
 
+Research-only backends (not in backends/, index, UI or APK)
+----------------------------------------------------------
+- CVE-2026-145930 — kTLS "Dirty Wrap" page-cache write. Research state.
+- CVE-2026-99233 — tracefs synthetic-event UAF. Read/write primitives are
+  verified, but the cred/UMH endgame is not verified on the target build.
 
-10. Stellar (ported activation subsystem)
-    Source: https://github.com/roro2239/Stellar
-    License: MPL-2.0 (full text: app/src/main/assets/licenses/MPL-2.0.txt)
-    Used: the wireless-ADB pairing/activation stack and the privileged starter
-          are ported from Stellar with modifications:
-          - app/src/main/java/roro/stellar/manager/adb/ (AdbClient,
-            AdbPairingClient, AdbMdns, AdbKey, AdbPairingService, protocol)
-          - app/src/main/cpp/ (starter.cpp, selinux.cpp, cgroup.cpp,
-            adb_pairing.cpp: daemonizing starter and AES-GCM pairing)
-          - app/src/main/java/roro/stellar/manager/ (R, Starter,
-            StellarSettings shims)
-          Constants were changed to this project's package, server class and
-          process names; the post-pairing hand-off starts this project's own
-          server. Modified files remain under MPL-2.0.
-
-11. Shizuku (protocol and binder delivery)
-    Source: https://github.com/RikkaApps/Shizuku
-    License: Apache-2.0
-    Used: dev.rikka.shizuku:api/aidl/provider (13.1.5) provide the
-          IShizukuService/IRemoteProcess AIDL and the client ContentProvider
-          used to receive the embedded server's binder. The server side is
-          this project's own minimal implementation.
+Other third-party components
+----------------------------
+- Shizuku API (Apache-2.0): https://github.com/RikkaApps/Shizuku-API
+  Used for shell.shizuku.
+- Stellar API (MPL-2.0): https://github.com/roro2239/Stellar
+  Used for shell.stellar. The former ADB pairing/starter port is removed.
+- SUSFS guard LKM (GPL-2.0): https://github.com/inforcqb/susfs4ksu-lkm
+  Source under lkm/susfs4ksu-lkm; binaries libsusfs_guard_lkm.so and
+  libsusfs_guard_lkm_612.so.
+- Hybrid Mount VFS provider (GPL-2.0-only):
+  https://github.com/Hybrid-Mount/meta-hybrid_mount
+  Source under lkm/hybridmount; binary libhybridmount.so.
+- COUI-Kit (MPL-2.0): https://github.com/ItosEO/COUI-Kit
+  io.github.itoseo:coui:17.0.2 and coui-icons:17.0.2.
+- AboutLibraries (Apache-2.0): https://github.com/mikepenz/AboutLibraries
+  com.mikepenz:aboutlibraries-core:15.2.0.
+- AndroidX / Kotlin / kotlinx.coroutines: Apache-2.0.
 
 The application icon is drawn by this project.

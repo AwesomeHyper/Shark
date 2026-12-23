@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "cve_2026_99490",
+  "displayName": "CVE-2026-99490",
+  "status": "VERIFIED",
+  "entry": "libshark_backend_cve_2026_99490.so",
+  "adapter": "com.shark.kty.backend.adapter.Cve202699490Adapter",
+  "profiles": [
+    {
+      "id": "k6_12_58_gdf8d34",
+      "context": "shell",
+      "match": {
+        "kernelRelease": "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k",
+        "manufacturer": [
+          "vivo",
+          "iqoo"
+        ]
+      },
+      "args": [
+        "run"
+      ],
+      "env": {},
+      "managerPolicy": {
+        "required": true,
+        "supported": [
+          "ksu",
+          "ksu.fina",
+          "ksu.next",
+          "ksu.baka",
+          "ksu.sukisu",
+          "ksu.yuki",
+          "ksu.sukisu_nova"
+        ],
+        "default": "ksu.fina"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true,
+        "timeoutMs": 20000
+      },
+      "timeoutMs": 240000,
+      "entry": "libshark_backend_cve_2026_99490.so",
+      "notes": "PD2505 late-load baseline; CHAIN_MANAGER is mapped from ManagerSpec."
+    },
+    {
+      "id": "k6_18_21_g7fcbff_p3",
+      "context": "shell",
+      "match": {
+        "kernelRelease": "6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k"
+      },
+      "args": [
+        "p3pure"
+      ],
+      "env": {
+        "WACOM_99490_RACE": "1",
+        "P3_PURE_TARGET": "selinux",
+        "PYB110_KSYMS_RAW": "${dataDir}/files/ksyms/g7fcbff.txt"
+      },
+      "managerPolicy": {
+        "required": true,
+        "supported": [
+          "ksu",
+          "ksu.fina",
+          "ksu.next",
+          "ksu.baka",
+          "ksu.sukisu",
+          "ksu.yuki",
+          "ksu.sukisu_nova"
+        ],
+        "default": "ksu"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true,
+        "timeoutMs": 20000
+      },
+      "timeoutMs": 300000,
+      "entry": "libshark_backend_cve_2026_99490_p3.so",
+      "notes": "PYB110 6.18.21 P3 chain; full kallsyms + manager ksud late-load."
+    }
+  ],
+  "license": "MPL-2.0",
+  "source": "CVE-2026-99490 work copy @ 055d00f332d8c836bb5bbb6e951aa57bb8eef282",
+  "nativeFiles": [
+    "libshark_backend_cve_2026_99490_p3.so"
+  ]
+}

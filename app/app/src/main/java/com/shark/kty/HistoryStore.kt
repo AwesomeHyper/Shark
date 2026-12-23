@@ -15,13 +15,19 @@ data class HistoryEntry(
     val result: String,
     val durationMs: Long?,
     val kernel: String,
-    val model: String
+    val model: String,
+    val backendId: String = "",
+    val profileId: String = "",
+    val managerId: String = "",
 )
 
 object HistoryStore {
     private val fileFmt = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
     private val displayFmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
-    private val metaKeys = setOf("MANAGER", "EXPLOIT", "KERNEL", "MODEL", "START", "RESULT", "EXIT", "DURATION")
+    private val metaKeys = setOf(
+        "BACKEND", "PROFILE", "MANAGER", "MANAGER_ID", "EXPLOIT", "KERNEL", "MODEL",
+        "START", "RESULT", "EXIT", "DURATION", "ERROR",
+    )
     private val lock = Any()
 
     @Volatile
@@ -42,14 +48,24 @@ object HistoryStore {
         }
     }
 
-    fun start(context: Context, manager: String, exploit: String, kernel: String, model: String): File {
+    fun start(
+        context: Context,
+        backendId: String,
+        profileId: String,
+        managerId: String,
+        manager: String,
+        displayName: String,
+        kernel: String,
+        model: String,
+    ): File {
         val f = File(dir(context), "${fileFmt.format(Date())}.log")
         synchronized(lock) {
             writeDurable(
                 f,
-                "MANAGER=$manager\nEXPLOIT=$exploit\nKERNEL=$kernel\nMODEL=$model\n" +
-                    "START=${displayFmt.format(Date())}\n",
-                false
+                "BACKEND=$backendId\nPROFILE=$profileId\nMANAGER_ID=$managerId\nMANAGER=$manager\n" +
+                    "EXPLOIT=$displayName\n" +
+                    "KERNEL=$kernel\nMODEL=$model\nSTART=${displayFmt.format(Date())}\n",
+                false,
             )
             current = f
         }
@@ -63,20 +79,28 @@ object HistoryStore {
         }
     }
 
-    fun finish(success: Boolean, exit: Int, durationMs: Long) {
+    fun finish(
+        success: Boolean,
+        exit: Int?,
+        durationMs: Long,
+        error: String? = null,
+    ) {
         synchronized(lock) {
             val f = current ?: return
-            writeDurable(
-                f,
-                "RESULT=${if (success) "SUCCESS" else "FAIL"}\nEXIT=$exit\nDURATION=${durationMs}ms\n",
-                true
-            )
+            val tail = buildString {
+                append("RESULT=").append(if (success) "SUCCESS" else "FAIL").append('\n')
+                append("EXIT=").append(exit ?: -1).append('\n')
+                append("DURATION=").append(durationMs).append("ms\n")
+                if (!error.isNullOrBlank()) append("ERROR=").append(error).append('\n')
+            }
+            writeDurable(f, tail, true)
             current = null
         }
     }
 
     fun list(context: Context): List<HistoryEntry> {
-        val files = dir(context).listFiles { f -> f.isFile && f.name.endsWith(".log") } ?: return emptyList()
+        val files = dir(context).listFiles { f -> f.isFile && f.name.endsWith(".log") }
+            ?: return emptyList()
         return files.sortedByDescending { it.name }.mapNotNull { parse(it) }
     }
 
@@ -101,11 +125,14 @@ object HistoryStore {
             fileName = f.name,
             startTime = meta["START"] ?: start,
             manager = meta["MANAGER"] ?: "?",
-            exploit = meta["EXPLOIT"] ?: "?",
+            exploit = meta["EXPLOIT"] ?: meta["BACKEND"] ?: "?",
             result = meta["RESULT"] ?: "RUNNING",
             durationMs = meta["DURATION"]?.removeSuffix("ms")?.toLongOrNull(),
             kernel = meta["KERNEL"] ?: "",
-            model = meta["MODEL"] ?: ""
+            model = meta["MODEL"] ?: "",
+            backendId = meta["BACKEND"] ?: "",
+            profileId = meta["PROFILE"] ?: "",
+            managerId = meta["MANAGER_ID"] ?: "",
         )
     }
 }

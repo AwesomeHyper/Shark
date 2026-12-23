@@ -1,272 +1,122 @@
-<h1 align="center"><img src="docs/images/app-icon.png" width="56" height="56" align="absmiddle" alt="Shark"> Shark</h1>
+# Shark
 
-<p align="center"><b>多机型 Android 一键临时 Root 与管理器切换工具</b></p>
+Shark 是单一产品线的 Android 临时 Root 工具（applicationId `com.shark.kty`）。
+它通过外部 **Stellar**（优先）或 **Shizuku** 获取 shell 权限，按设备内核匹配可插拔的
+CVE 提权后端，再由 KernelSU 系管理器加载 LKM，最后由应用侧 `RootVerifier` 独立验证
+uid 0 与 `kernelsu ... Live`。
 
-<p align="center">
-  <a href="https://github.com/Yunnijian/Shark-Releases/releases/tag/v2.6.35"><img src="docs/badges/release.svg" alt="Release"></a>
-  <a href="LICENSE"><img src="docs/badges/license.svg" alt="License"></a>
-  <img src="docs/badges/android.svg" alt="Android">
-  <img src="docs/badges/kotlin.svg" alt="Kotlin">
-  <img src="docs/badges/compose.svg" alt="Compose">
-  <img src="docs/badges/kernel.svg" alt="Kernel">
-  <a href="https://gitee.com/puci1/Shark/releases/tag/v2.6.35"><img src="docs/badges/gitee.svg" alt="Gitee"></a>
-</p>
+> 已移除：Full/Lite 双版本与 `-lite` 后缀、Shark Shell、无线 ADB 配对、starter、
+> Dynamic Switching、管理器热切换、universal ksud。Shell 通道只剩
+> `shell.stellar` 和 `shell.shizuku`。
 
-Shark 支持 OnePlus、OPPO、Realme、iQOO、vivo 等设备，不用解锁 BL。完整版
-通过自托管 Shark Shell（无线 ADB 配对激活，另有有线 ADB 命令入口）驱动
-设备端 exploit；Lite 版通过 Stellar（优先）或 Shizuku 获取权限。拿到临时
-内核权限后按所选管理器加载 LKM，最终得到 KernelSU、KernelSU-Next、BakaSU、
-SukiSU Ultra、FinaSU、YukiSU 或 SukiSU Nova 的 root 环境。
+## 当前能力
 
-## 界面
+- **单一产品线**：应用名、版本号和 APK 资产统一为 Shark。
+- **提权后端**：CVE bundle 通过 `BackendAdapter -> CommandSpec -> BackendRunner`
+  执行，后端退出 0 不等于成功。
+- **管理器注入**：`ManagerResolver -> ManagerSpec` 在任务开始前只解析一次；
+  旧变量只出现在 adapter/legacy 映射层。
+- **vivo/iQOO**：有全量 kallsyms 的 profile 声明 `ksu_late_load`，并校验
+  `ManagerSpec.capabilities` 含 `ksu.late_load`；没有全量且明确标记的
+  `legacy_prebound` profile 保留原路径（当前仅 `cve_2026_98260/k6_12_81_gc3e244`）。
+- **研究隔离**：`research/backends/` 不参与 Gradle 构建、索引和 APK。
 
-<table align="center">
-  <tr>
-    <td align="center"><img src="docs/screenshots/app-home.jpg" width="180" alt="首页"><br><sub><b>首页</b></sub></td>
-    <td align="center"><img src="docs/screenshots/app-manager-dropdown.jpg" width="180" alt="ROOT 管理器"><br><sub><b>ROOT 管理器</b></sub></td>
-    <td align="center"><img src="docs/screenshots/app-extras.jpg" width="180" alt="拓展功能"><br><sub><b>拓展功能</b></sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/kernelsu-manager.jpg" width="180" alt="KernelSU 管理器"><br><sub><b>KernelSU</b></sub></td>
-    <td align="center"><img src="docs/screenshots/bakasu-manager.jpg" width="180" alt="BakaSU 管理器"><br><sub><b>BakaSU</b></sub></td>
-    <td align="center"><img src="docs/screenshots/sukisu-manager.jpg" width="180" alt="SukiSU 管理器"><br><sub><b>SukiSU Ultra</b></sub></td>
-  </tr>
-</table>
+## 已接入的 VERIFIED 后端
 
-## 支持范围
+| 后端 | profile | 上下文 | KO 加载 | 备注 |
+| --- | --- | --- | --- | --- |
+| `cve_2026_98260` | 28 个 profile（20 个原 profile + 8 个新增 vivo/iQOO） | shell | 27 个 late-load，1 个 legacy_prebound | `gc3e244` 无全量 kallsyms，保留原 prebound + ksud insmod |
+| `cve_2026_99490` | 6.12.58 gdf8d34；6.18.21 g7fcbff P3 | shell | 管理器 late-load | P3 工作副本已加入 live kallsyms + late-load |
+| `cve_2026_99491` | 6.18.21 g7fcbff / g5489049，6.12.69 gb1d12d48，6.12.58 gdf8d34 w61258 | shell | 管理器 late-load | real_cred + w61258 两条链 |
+| `cve_2026_143204` | 6.18.21 g5489049；6.12.58 gdf8d34 | app / shell | 管理器 late-load | 6.12.58 由 wrapper 准备 ksyms |
+| `cve_2026_143466` | 6.12.58 gdf8d34 | shell | 管理器 late-load | 仅实测 profile |
+| `cve_2026_97935` | 6.12.58 gdf8d34 | shell | 管理器 late-load | 静态 ELF 入口，设备端无 Python |
 
-以下为已知机型概览；精确支持列表以
-`JailbreakCore.kt` 中的完整 `uname -r` 匹配表为准（当前为 31 个内核构建、
-13 类 exploit 入口）。
-
-| 机型 | 系统 | 完整内核版本 |
-| --- | --- | --- |
-| OnePlus 16（PYB110） | ColorOS 17 | `6.18.21-android17-5-gf957accaf563-ab15926176-4k`<br>`6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k` |
-| OnePlus 15（PLK110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| OnePlus 15T（PLZ110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| OnePlus Ace7 Pro（PMS110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k`<br>`6.12.69-android16-6-gb1d12d482d76-ab16966461-4k` |
-| OnePlus Ace7（PYF110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| OnePlus Ace6T（PLR110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k`<br>`6.12.38-android16-5-g844001fb8721-ab14552068-4k` |
-| OnePlus Ace6 Ultra（PMB110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| OnePlus Ace6（PLQ110） | ColorOS 17 | `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`<br>`6.6.118-android15-8-gb1422e39c313-abogki552867473-4k` |
-| OnePlus Ace5 Pro（PKR110） | ColorOS 17 | `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k` |
-| OnePlus Pad3 Pro（OPD2513） | ColorOS 16/17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k`<br>`6.12.58-android16-6-g7704a1ae279b-ab15213644-4k` |
-| OnePlus Pad2 Pro（OPD2413） | ColorOS 17 | `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k` |
-| OPPO Find X9 Ultra（PMA110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| OPPO Find X9 Pro（PLG110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| OPPO Find X9（PLJ110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| OPPO Find X9s Pro（PME110EX） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| OPPO Find X10（PMX110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| OPPO Find X8 Ultra（PKJ110） | ColorOS 17 | `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k` |
-| OPPO Find N5（PKH110） | ColorOS 17 | `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k` |
-| OPPO Pad Mini（OPD2515） | ColorOS 16/17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k`<br>`6.12.58-android16-6-g7704a1ae279b-ab15213644-4k` |
-| OPPO Pad 5 Pro（OPD2511） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| OPPO Pad4 Pro（OPD2409） | ColorOS 17 | `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k` |
-| Realme GT8 Pro（RMX5200） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| Realme GT8（RMX6699） | ColorOS 17 | `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k` |
-| OPPO K13 Turbo Pro（PLE110） | ColorOS 17 | `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k` |
-| Realme Neo8（RMX8899） | ColorOS 16/17 | `6.12.38-android16-5-g844001fb8721-ab14552068-4k`<br>`6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
-| vivo / iQOO 机型 | OriginOS 6/7 | `6.12.58-android16-6-g690108013dcc-abogki576129896-4k`<br>`6.12.58-android16-6-g0a092cc0037a-abogki521987229-4k`<br>`6.12.58-android16-6-gdd6fd5c98918-abogki543627742-4k`<br>`6.12.23-android16-5-g41f4cb1fa7c7-abogki465038634-4k`<br>`6.6.127-android15-8-gd489d4ad2a70-abogki567717946-4k` |
+研究态：`cve_2026_145930`（kTLS Dirty Wrap）、`cve_2026_99233`（读写原语已验证，
+cred/root 收尾未验证）。`cve_2026_98260` 的 `gc3e244` 是唯一 `legacy_prebound`
+例外；其余 vivo/iQOO profile 均走管理器 late-load。
 
 ## 支持的管理器
 
-KernelSU、KernelSU-Next、BakaSU、SukiSU Ultra、FinaSU、YukiSU、SukiSU Nova
-七家，另提供 `Dynamic Switching` 通用模式。
+KernelSU、KernelSU Next、FinaSU、BakaSU、SukiSU Ultra、YukiSU、SukiSU Nova。
+管理器 APK 不随 Shark 分发；`KsuManagerAdapter` 负责定位包名、APK、native lib、
+`ksud`/`libksud.so`、模块名、legacy token 与 KMI。
 
-管理器 APK 不随 Shark 分发，普通模式会直接使用已安装管理器 APK 里的
-`ksud`，所以**用哪家就先装哪家**。
-
-## 能做什么
-
-- **一键临时 Root**：打开 App 后不需要手动选漏洞，它会根据完整 `uname -r`
-  精确匹配内核构建并选择入口（6.18.21 / 6.12.81 / 6.12.69 / 6.12.58 /
-  6.12.38 / 6.12.23 / 6.6.127 / 6.6.118 / 6.1.157）。链路由
-  CVE-2026-98260（POSIX CPU timer UAF）与 CVE-2026-99491 / CVE-2026-99490
-  （Wacom HID UAF）组成，点一次「一键越狱」即可完成提权、`ksud late-load`
-  和管理器拉起；临时 Root 在重启后消失。
-- **七家管理器可选**：ROOT 管理器下拉直接选择目标管理器，App 不绑定某一家；
-  管理器 APK 需要自己安装，普通模式会直接使用该 APK 里的 `ksud` 和 LKM。
-- **管理器热切换**：支持 6.18 和 6.12。首次干净开机选择 `Dynamic Switching` 加载
-  通用 KSU LKM（初始为 KernelSU），之后在拓展功能的「管理器热切换」里
-  选目标管理器即可。切换会同步版本号、feature、私有 ioctl 和 primary
-  manager，并自动重开目标管理器，不需要重启或重新越狱。
-- **拓展功能**：6.18 可加载 VFS provider；6.18 / 6.12 线可加载 SUSFS；
-  另有反 root 弹窗抑制、越狱后软重启、卸载内核安全防护、越狱后清理模块目录等
-  开关。按需开启，单项失败不会影响已经完成的 root。
-- **完整版与 Lite**：完整版包含自托管 Shark Shell、无线/有线 ADB 激活、开机
-  自动越狱、无障碍自启动、Dynamic Switching 与 Droidspaces 模块下载；Lite
-  仅保留各内核 runner 与 Stellar/Shizuku 路径，不提供通用 loader、热切换、
-  自动越狱和 Droidspaces。
-- **日志与历史**：运行时日志实时滚动；每次越狱会保存一份完整日志到历史页，
-  可查看、删除，左滑可导出分享，方便排查失败或留档。
-- **在线更新**：启动时检查 Gitee Releases，失败再回退 GitHub；发现新版本后
-  应用内下载，校验 SHA-256 和 APK 签名后再交给系统安装器。
-- **Droidspaces 支持**：6.18.21 的 CVE-98260 入口可一键获取最新的 `droidspaces_lkm` 模块，
-  保存到 `Download/Shark/`，之后到 KernelSU 管理器里刷入；App 不内置该模块。
-
-## 两种 root 方式
-
-### 普通模式
-
-在 ROOT 管理器里选一家，App 用这家管理器 APK 自带的 `ksud` 加载它自己的
-LKM。这就是该管理器原生的 root 环境。
-
-普通模式下换管理器还是需要重启。
-
-### 拓展模式
-
-在 ROOT 管理器里选 `Dynamic Switching`。App 会用内置的
-`libksud_universal.so` 加载通用 KSU LKM，初始管理器是 KernelSU。
-
-加载完成后，拓展功能里会出现「管理器热切换」：点开下拉选目标管理器即可，
-选中就切换，App 会自动重开目标管理器。切换只改内核里的 manager profile，
-不卸载模块、不重启。
-
-通用 KO 和 stock KSU 同名同 hook，所以第一次必须在没有 KSU 的干净开机
-状态下加载；已经加载了 `kernelsu` 时不能热替换。
-
-## 使用
-
-1. 安装要用的管理器 APK。想用 Dynamic Switching 的话，建议把目标管理器都装上。
-2. 完整版：在首页点「无线调试」完成配对激活（或按界面提示执行有线 ADB
-   激活命令），等待 Shark Shell 已连接；Lite 版：启动 Stellar（推荐）或
-   Shizuku，并授权 Shark。
-3. 在 ROOT 管理器下拉里选普通管理器或 `Dynamic Switching`。
-4. 按需打开拓展功能。
-5. 点「一键越狱」，等日志出现 `DONE`。
-6. 普通模式打开管理器授权 root；Dynamic Switching 在拓展功能里选目标
-   管理器，App 会自动切换并打开它。
-
-## 项目框架
-
-Shark 由 Android App（Full / Lite 两个 flavor）、设备端 exploit runner
-（C 与 Rust 两套入口）和可选的内核模块组成。
+## 项目结构
 
 ```text
-Shark/
-├── app/                         Android App（Gradle 工程）
-│   ├── app/src/main/java/com/shark/kty/
-│   │   ├── MainActivity.kt      四个 tab、流程控制、管理器与拓展状态
-│   │   ├── JailbreakCore.kt     uname 映射、runner 选择、环境变量与能力判断
-│   │   ├── Privileged.kt        自托管 Shark Shell / Stellar / Shizuku 后端
-│   │   ├── AutoJailbreaker.kt   开机自动越狱流程
-│   │   ├── BootFlow.kt          boot 级重试与 panic 循环保护
-│   │   ├── UpdateChecker.kt     Gitee / GitHub 更新检查
-│   │   ├── HistoryStore.kt      日志落盘、历史记录
-│   │   └── DroidspacesModule.kt Droidspaces 模块下载
-│   ├── app/src/main/cpp/        无线 ADB 配对、starter、SELinux/cgroup
-│   ├── app/src/main/jniLibs/arm64-v8a/
-│   │   ├── libk*.so             98260 各内核 runner 与 Wacom C 引擎
-│   │   ├── libk61258WX.so       99490 Wacom 预编译引擎（gdf8d34）
-│   │   ├── libksud_universal.so 双 KMI 通用 loader（仅完整版）
-│   │   ├── libsusfs_guard_lkm.so
-│   │   ├── libsusfs_guard_lkm_612.so
-│   │   └── libhybridmount.so
-│   ├── app/src/main/assets/     manual.md、licenses、赞赏码
-│   └── gradle/、keystore/
-├── lkm/
-│   ├── susfs4ksu-lkm/           SUSFS guard 源码
-│   ├── hybridmount/             VFS provider 源码
-│   └── susfs-tools/             SUSFS 规则工具
-├── docs/screenshots/            README 截图
-├── third_party/                 第三方许可与材料
-├── NOTICE / LICENSE
-└── README.md
+backends/<backend_id>/          VERIFIED 后端 bundle（backend.json + files/ + LICENSE/NOTICE）
+research/backends/              研究态后端，不参与构建
+app/app/src/main/java/com/shark/kty/
+  MainActivity.kt               仅 UI/状态/导航，调用 BackendController
+  backend/
+    model/ bundle/ catalog/
+    adapter/                    BackendAdapter、ManifestBackendAdapter、各 CVE adapter
+    manager/                    ManagerResolver、ManagerSpec、KsuManagerAdapter
+    channel/                    shell.stellar / shell.shizuku / BackendStager
+    runner/                     BackendRunner、CommandSpec
+    verify/                     RootVerifier、VerifySpec
+    legacy/                     旧变量兼容映射（仅此处出现旧变量名）
+    BackendController.kt
+  HistoryStore.kt
+app/app/src/main/jniLibs/arm64-v8a/
+  libshark_backend_*.so         由 Gradle 从 backends/ 复制
+  libsusfs_guard_lkm*.so
+  libhybridmount.so
+tools/build_backends.py         从 CVE REPO 工作副本生成 bundle
+tools/import_backend.py         导入/校验 VERIFIED bundle
 ```
 
-**模块分工**
-
-- `app/`：Kotlin/Compose 界面、Shark Shell/Stellar/Shizuku 调用、漏洞链选择、
-  拓展开关、日志与在线更新。
-- 提权源码：CVE-2026-98260 与 CVE-2026-99491 的源码、构建脚本和移植材料都在
-  独立仓库（[`../CVE-2026-98260`](../CVE-2026-98260)、
-  [`../CVE-2026-99491`](../CVE-2026-99491)）；本仓库只内置编译后的 `libk*.so`。
-- `lkm/`：SUSFS guard 和 Hybrid Mount VFS provider 的源码与构建脚本。
-- `third_party/`：第三方许可全文与参考材料。
-
-**技术栈**
-
-- App：Kotlin、Jetpack Compose、COUI-Kit、Shizuku / Stellar API。
-- 设备端：Rust + C，Android NDK arm64。
-- 内核侧：C / GPL-2.0 LKM；通用 KSU KO 在独立项目
-  [KSU-Universal](https://github.com/Yunnijian/KSU-Universal)。
-- 构建：Gradle Kotlin DSL、Cargo、Android SDK/NDK、Docker DDK。
-
-## 自己编译
-
-App（Full / Lite 两个 flavor）：
+## 构建与测试
 
 ```bash
 cd app
-./gradlew :app:assembleFullRelease
-./gradlew :app:assembleLiteRelease
+./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease
+./gradlew :app:testDebugUnitTest
 ```
 
-打包开关（默认构建不带 vivo 与 Wacom 本地链）：
+构建任务 `prepareSharkBackends` 会：
 
-```bash
-# 加入 vivo / iQOO 载荷（默认不含 PD2606 6.18.21）
-./gradlew :app:assembleFullRelease -PsharkVivo=true
+1. 只读取 `backends/*/backend.json` 中 `status == VERIFIED` 的项；
+2. 校验 backend ID、profile ID、入口（aarch64 ELF 或 `.sh`）；
+3. 把 `files/` 复制到 `assets/backends/<id>/`；
+4. 把入口/辅助 ELF 复制到生成的 `jniLibs/arm64-v8a/`；
+5. 生成只包含 VERIFIED 后端的 `assets/backends/backend_index.json`。
 
-# 同时保留 PD2606 6.18.21
-./gradlew :app:assembleFullRelease -PsharkVivo=true -PsharkVivo61821=true
+`research/` 从不被该任务读取。保留 `arm64-v8a` ABI 过滤，不再有按内核/机型/品牌
+裁剪的 Gradle property、`BuildConfig` 字段或 `packaging.excludes`。
 
-# 加入 6.18 Wacom 链与 6.12.58 Wacom 链（后者可用 -PsharkWacom61258=false 关闭）
-./gradlew :app:assembleFullRelease -PsharkWacom=true
+## CVE 工作副本规则
 
-# 只保留 vivo 6.18.21（g3977/gcea）支持面
-./gradlew :app:assembleFullRelease -PsharkVivo=true -PsharkVivo61821=true -PsharkOnly61821=true
-```
+需要修改 CVE 源码、脚本、profile 或构建文件时，只允许修改
+`/Users/tubi/Desktop/CVE REPO/<原目录名>/` 副本；`/Users/tubi/Desktop/CVE-*`
+原仓库保持只读。`backend.json` 记录来源 commit，bundle 保留原 LICENSE/NOTICE。
+`tools/build_backends.py --cve-repo "/Users/tubi/Desktop/CVE REPO"` 负责生成，
+`tools/import_backend.py --check backends` 负责校验。
 
-设备端 runner（每个内核一个 `libk<版本>.so`）。CVE-2026-98260 的源码已不再
-放在本仓库，独立仓库为 [`../CVE-2026-98260`](../CVE-2026-98260)：
+## 已知限制
 
-```bash
-export ANDROID_NDK_HOME=/path/to/ndk
-cd ../CVE-2026-98260
-./tools/build-all.sh
-# 将 out/libk*.so 内置到本仓库 app/app/src/main/jniLibs/arm64-v8a/
-```
+- 当前环境未连接 Android 设备，未完成设备级回归（Stellar/Shizuku 授权、APP/SHELL
+  上下文、管理器缺失/不匹配、vivo 冷启动 late-load、退出 0 但 root 验证失败等）。
+- `cve_2026_98260/k6_12_81_gc3e244` 仍使用原 prebound + `ksud insmod`；该 build
+  没有全量 kallsyms，按操作者确认作为 `legacy_prebound` 例外接入。
+- `cve_2026_98260/k6_12_58_g0a092` 在 `K61258_plant.c` 中 `gate = 0`，源码本身
+  就是 non-gate `ksud late-load`；它没有全量 kallsyms，但按原路径接入，不列为
+  `legacy_prebound`。
+- 98260 的 6 个 gate profile、99491 w61258、99490 P3 已改成 live kallsyms +
+  `ksud late-load`，但尚未完成真机验证。
+- SHELL 上下文启动前会把 backend `files/` 通过 Stellar/Shizuku 暂存到
+  `/data/local/tmp/shark_backend/<id>/`；该暂存路径、大文件 stdin 传输和 SELinux
+  权限尚未真机验证。
+- 143204 的预构建 `out/uar`/`out/uar61821` 来自旧 commit `b0ea2d5`，当前工作副本
+  HEAD 为 `6eb80cc`；未重新构建，需要在设备上复核。
+- 99491 的 `pms110-gb1d12d48` profile 来自既有 Shark 发布，桌面 profile 标记为
+  derived（verified=0）；需要在设备上复核。
+- 99490 P3 的源码 profile 是 `g7fcbff`；`g5489049` 的 99490 P3 需要另行适配，
+  当前发布的是 `k6_18_21_g7fcbff_p3`。
 
-Wacom 的 CVE-2026-99491 源码在
-[`../CVE-2026-99491`](../CVE-2026-99491)；本仓库不再保留 Wacom C 源码和
-`exploit/build-wacom.sh` / `exploit/build-w61258.sh`。CVE-2026-99490 目前仍只有
-预编译的 `libk61258WX.so`，没有源码目录。
+## 许可
 
-通用 KO 和双 KMI loader 在
-[KSU-Universal](https://github.com/Yunnijian/KSU-Universal) 里构建，
-Shark 只内置编译好的 `libksud_universal.so`。
-
-## 注意事项
-
-- Dynamic Switching 第一次要干净开机；之后切换管理器不用重启。
-- 普通模式必须先装对应管理器 APK，ksud 不从 Shark 内置。
-- Wacom 的 99490 / 99491 链属于本地/显式开关范围，默认公共包不会全部包含；
-  特别是 `libk61258WX.so` 当前只有预编译产物，修改该链需要对应外部源码。
-- 各内核链 profile 的 `verified` 标记应以真机验证结果为准。
-- KPM 暂未启用。
-- CVE-2026-98260 是竞态 UAF，任何一次运行都可能导致内核 panic 或重启。
-- 只用于自己的设备，风险自负。
-
-## 来源与许可
-
-- Shark 自研代码采用 GPL-3.0，见 `LICENSE`；第三方组件见 `NOTICE`。
-- 通用 KSU LKM 基于 SukiSU Ultra，GPL-3.0。
-- SUSFS guard 和 Hybrid Mount 为 GPL-2.0。
-- CVE-2026-98260 设计参考 AzirX1337 的公开移植（MIT）。
-- UI 使用 COUI-Kit（MPL-2.0），远程执行使用 Shizuku API（Apache-2.0）。
-
-## 发布
-
-- GitHub：https://github.com/Yunnijian/Shark-Releases/releases/tag/v2.6.35
-- Gitee：https://gitee.com/puci1/Shark/releases/tag/v2.6.35
-- App：v2.6.35（138）
-- `Shark-v2.6.35.apk` SHA-256：`78ab80d704bd1caafce0af38e87877f3c83b010e9d9c4385b024ba1313cb2d7c`
-- `Shark-v2.6.35-lite.apk` SHA-256：`3a60eeb05b2854a3625247c249fd2f886c11b0770533cf596dada9a492548b8d`
-
-通用内核发布：
-
-- https://github.com/Yunnijian/KSU-Universal/releases/tag/v1.1.0
-- `ksu_universal-android16-6.12.ko`
-- `ksu_universal-android17-6.18.ko`
-- `ksud_universal`
+Shark 自研代码采用 GPL-3.0；导入的 CVE 后端保留各自许可证，详见 `NOTICE` 与
+`backends/<id>/LICENSE`。

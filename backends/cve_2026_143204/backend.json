@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "cve_2026_143204",
+  "displayName": "CVE-2026-143204",
+  "status": "VERIFIED",
+  "entry": "libshark_backend_cve_2026_143204.so",
+  "adapter": "com.shark.kty.backend.adapter.Cve2026143204Adapter",
+  "profiles": [
+    {
+      "id": "k6_18_21_g5489049_app",
+      "context": "app",
+      "match": {
+        "kernelRelease": "6.18.21-android17-5-g5489049a8442-ab16881216-4k"
+      },
+      "args": [
+        "--profile",
+        "${dataDir}/files/profiles/pyb110-g5489049-cve143204-profile.json",
+        "--helper",
+        "${nativeDir}/libshark_backend_cve_2026_143204_helper.so",
+        "--marker",
+        "${dataDir}/ksu_load_marker.txt"
+      ],
+      "env": {},
+      "managerPolicy": {
+        "required": true,
+        "supported": [
+          "ksu.fina",
+          "ksu"
+        ],
+        "default": "ksu.fina"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true,
+        "timeoutMs": 20000
+      },
+      "timeoutMs": 240000,
+      "entry": "libshark_backend_cve_2026_143204.so",
+      "notes": "UMH app-context chain; helper calls manager libksud.so late-load."
+    },
+    {
+      "id": "k6_12_58_gdf8d34_shell",
+      "context": "shell",
+      "match": {
+        "kernelRelease": "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k",
+        "manufacturer": [
+          "vivo",
+          "iqoo"
+        ]
+      },
+      "args": [
+        "--profile",
+        "${dataDir}/files/profiles/pd2618-gdf8d34-cve143204-profile.json"
+      ],
+      "env": {
+        "SHARK_BACKEND_ENTRY_ELF": "libshark_backend_cve_2026_143204_vivo.so"
+      },
+      "managerPolicy": {
+        "required": true,
+        "supported": [
+          "ksu.fina",
+          "ksu"
+        ],
+        "default": "ksu.fina"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true,
+        "timeoutMs": 20000
+      },
+      "timeoutMs": 300000,
+      "entry": "scripts/run_vivo.sh",
+      "notes": "vivo PD2618 shell chain; wrapper stages ksyms for the live view, then late-load."
+    }
+  ],
+  "license": "GPL-2.0-only",
+  "source": "CVE-2026-143204 work copy @ 6eb80ccbfa673da862d699b8d50c115e066a6784",
+  "nativeFiles": [
+    "libshark_backend_cve_2026_143204_vivo.so",
+    "libshark_backend_cve_2026_143204_helper.so"
+  ]
+}

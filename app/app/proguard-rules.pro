@@ -8,13 +8,13 @@
 -dontwarn roro.stellar.**
 -dontwarn com.stellar.**
 
-# Embedded shell server, loaded by class name through app_process.
--keep class com.shark.kty.shell.** { *; }
+# Shizuku service/API used by shell.shizuku.
 -keep class moe.shizuku.server.** { *; }
 -keep class moe.shizuku.api.** { *; }
 -keep class rikka.hidden.** { *; }
 
-# JNI (adb pairing) resolves native methods by class/method name.
--keep class roro.stellar.manager.adb.** { *; }
--keep class org.bouncycastle.** { *; }
--dontwarn org.bouncycastle.**
+# Backend adapters are instantiated by class name from backend.json.
+-keep class com.shark.kty.backend.adapter.** { *; }
+-keepclassmembers class com.shark.kty.backend.adapter.** {
+    <init>(...);
+}

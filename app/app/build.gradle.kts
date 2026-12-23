@@ -1,3 +1,5 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -6,24 +8,12 @@ val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) FileInputStream(keystorePropsFile).use { load(it) }
 }
 
-/* vivo/iQOO support is build-time switchable: the sources and the kernel
- * table stay in the tree, but the shipped APK can drop those devices and
- * the vivo-only native payloads.  Build the full package with
- * -PsharkVivo=true. */
-val vivoIqoo = (findProperty("sharkVivo") ?: "false").toString().toBoolean()
-/* vivo's 6.18.21 (PD2606) chain can also be dropped on its own; build the
- * "full minus PD2606" package with -PsharkVivo=true -PsharkVivo61821=false. */
-val vivo61821 = (findProperty("sharkVivo61821") ?: "false").toString().toBoolean()
-/* The 99491 wacom chains are local-only: public packages keep them out.
- * -PsharkWacom=true ships the 6.18 chains, and the iQOO 15 6.12 chain
- * follows unless -PsharkWacom61258=false; -PsharkWacom61258=true alone
- * ships only that one. */
-val wacom = (findProperty("sharkWacom") ?: "false").toString().toBoolean()
-/* Trim the support surface to vivo 6.18.21 only (kernels g3977/gcea):
- * everything else answers "unsupported" and its payloads are dropped. */
-val only61821 = (findProperty("sharkOnly61821") ?: "false").toString().toBoolean()
-val wacom61258 = vivoIqoo ||
-    (findProperty("sharkWacom61258")?.toString()?.toBoolean() ?: wacom)
+val repoRoot = rootProject.projectDir.parentFile
+val backendsDir = repoRoot.resolve("backends")
+val generatedBackendAssets = layout.buildDirectory.dir("generated/sharkAssets")
+val generatedBackendJniLibs = layout.buildDirectory.dir("generated/sharkJniLibs")
+val generatedBackendAssetsDir = generatedBackendAssets.get().asFile
+val generatedBackendJniLibsDir = generatedBackendJniLibs.get().asFile
 
 plugins {
     id("com.android.application")
@@ -48,28 +38,10 @@ android {
         ndk {
             abiFilters.add("arm64-v8a")
         }
-        externalNativeBuild {
-            cmake {
-                arguments += "-DANDROID_STL=none"
-            }
-        }
-        buildConfigField("boolean", "VIVO_IQOO_SUPPORT", vivoIqoo.toString())
-        buildConfigField("boolean", "VIVO_61821_SUPPORT", vivo61821.toString())
-        buildConfigField("boolean", "WACOM61821_SUPPORT", wacom.toString())
-        buildConfigField("boolean", "WACOM61258_SUPPORT", (vivoIqoo || wacom61258).toString())
-        buildConfigField("boolean", "ONLY_61821", only61821.toString())
     }
     buildFeatures {
         compose = true
         buildConfig = true
-        prefab = true
-    }
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1+"
-        }
     }
     signingConfigs {
         create("release") {
@@ -89,92 +61,24 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
     }
-    flavorDimensions += "edition"
-    productFlavors {
-        create("full") {
-            dimension = "edition"
-            buildConfigField("boolean", "LITE", "false")
-            manifestPlaceholders["appLabel"] = "Shark"
-        }
-        create("lite") {
-            dimension = "edition"
-            buildConfigField("boolean", "LITE", "true")
-            manifestPlaceholders["appLabel"] = "Shark Lite"
-            versionNameSuffix = "-lite"
-            externalNativeBuild {
-                cmake {
-                    arguments += "-DSHARK_LITE=ON"
-                }
-            }
-        }
-    }
     sourceSets {
-        /* The self-shell natives and the heavy optional payloads are
-         * declared per edition so the lite APK only carries libk*.so. */
-        getByName("main").jniLibs.setSrcDirs(emptyList<String>())
-        getByName("full").jniLibs.srcDir("src/main/jniLibs")
-        getByName("lite").jniLibs.srcDir(layout.buildDirectory.dir("generated/liteJniLibs").get().asFile)
+        getByName("main") {
+            assets.directories.add(generatedBackendAssetsDir.absolutePath)
+            jniLibs.directories.add("src/main/jniLibs")
+            jniLibs.directories.add(generatedBackendJniLibsDir.absolutePath)
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            if (!vivoIqoo) {
-                excludes += setOf(
-                    "lib/arm64-v8a/libk61223.so",
-                    "lib/arm64-v8a/libk66127.so",
-                    "lib/arm64-v8a/libk61258.so",
-                    "lib/arm64-v8a/libk61821p.so"
-                )
-                if (!wacom61258) {
-                    excludes += "lib/arm64-v8a/libk61258w.so"
-                    excludes += "lib/arm64-v8a/libk61258WX.so"
-                }
-            } else {
-                excludes += "lib/arm64-v8a/libk61258x.so"
-                if (vivo61821)
-                    excludes += "lib/arm64-v8a/libk61821x.so"
-                else
-                    excludes += "lib/arm64-v8a/libk61821p.so"
-            }
-            if (!wacom) {
-                excludes += "lib/arm64-v8a/libk61821w.so"
-                excludes += "lib/arm64-v8a/libk61821r.so"
-            }
-            if (only61821) {
-                excludes += setOf(
-                    "lib/arm64-v8a/libk61223.so",
-                    "lib/arm64-v8a/libk66127.so",
-                    "lib/arm64-v8a/libk61258.so",
-                    "lib/arm64-v8a/libk61258x.so",
-                    "lib/arm64-v8a/libk61258w.so",
-                    "lib/arm64-v8a/libk61258WX.so",
-                    "lib/arm64-v8a/libk61269.so",
-                    "lib/arm64-v8a/libk61238.so",
-                    "lib/arm64-v8a/libk66118.so",
-                    "lib/arm64-v8a/libk61157.so",
-                    "lib/arm64-v8a/libk61821.so",
-                    "lib/arm64-v8a/libk61821x.so",
-                    "lib/arm64-v8a/libk61821w.so",
-                    "lib/arm64-v8a/libk61821r.so"
-                )
-            }
-            keepDebugSymbols.add("**/libk61821.so")
-            keepDebugSymbols.add("**/libksud_universal.so")
-            keepDebugSymbols.add("**/libk61269.so")
-            keepDebugSymbols.add("**/libk61223.so")
-            keepDebugSymbols.add("**/libk61258.so")
-            keepDebugSymbols.add("**/libk61238.so")
-            keepDebugSymbols.add("**/libk66118.so")
-            keepDebugSymbols.add("**/libk66127.so")
-            keepDebugSymbols.add("**/libk61157.so")
-            keepDebugSymbols.add("**/libk61821w.so")
-            keepDebugSymbols.add("**/libk61821r.so")
-            keepDebugSymbols.add("**/libk61258w.so")
-            keepDebugSymbols.add("**/libk61258WX.so")
+            keepDebugSymbols.add("**/libshark_backend_*.so")
             keepDebugSymbols.add("**/libsusfs_guard_lkm.so")
             keepDebugSymbols.add("**/libsusfs_guard_lkm_612.so")
             keepDebugSymbols.add("**/libhybridmount.so")
@@ -182,22 +86,151 @@ android {
     }
 }
 
+/*
+ * Single source of truth for shipped privilege backends:
+ *   backends/<id>/backend.json + files/native/libshark_backend_<id>*.so
+ * Only VERIFIED bundles are copied into assets/jniLibs and the generated index.
+ * research/backends is never read here.
+ */
+val prepareSharkBackends = tasks.register("prepareSharkBackends") {
+    group = "shark"
+    description = "Validate VERIFIED backend bundles and stage assets/native entries."
+    inputs.dir(backendsDir)
+    outputs.dir(generatedBackendAssets)
+    outputs.dir(generatedBackendJniLibs)
+    doLast {
+        val assetsOut = generatedBackendAssets.get().asFile
+        val jniOut = generatedBackendJniLibs.get().asFile
+        assetsOut.deleteRecursively()
+        jniOut.deleteRecursively()
+        assetsOut.mkdirs()
+        jniOut.resolve("arm64-v8a").mkdirs()
 
-/* Lite keeps only the per-kernel runners; the manager ksud comes from the
- * installed manager APK and self-shell/pairing natives are not built. */
-val prepareLiteJniLibs = tasks.register<Sync>("prepareLiteJniLibs") {
-    from(layout.projectDirectory.dir("src/main/jniLibs"))
-    include(
-        "arm64-v8a/libk6*.so",
-        "arm64-v8a/libsusfs_guard_lkm.so",
-        "arm64-v8a/libsusfs_guard_lkm_612.so",
-        "arm64-v8a/libhybridmount.so"
-    )
-    into(layout.buildDirectory.dir("generated/liteJniLibs"))
+        val slurper = JsonSlurper()
+        val index = mutableListOf<Map<String, Any?>>()
+        val allowedStatuses = setOf("VERIFIED")
+        val backendIdRegex = Regex("^(cve_[0-9]{4}_[0-9]+|custom_[a-z0-9_]+)$")
+        val entryRegex = Regex("^libshark_backend_[a-z0-9_]+\\.so$")
+
+        val bundles = backendsDir.listFiles()
+            ?.filter { it.isDirectory && it.name != "_template" }
+            ?.sortedBy { it.name }
+            ?: emptyList()
+
+        for (bundleDir in bundles) {
+            val manifestFile = bundleDir.resolve("backend.json")
+            if (!manifestFile.isFile) {
+                throw GradleException("Missing backend.json in ${bundleDir.absolutePath}")
+            }
+            @Suppress("UNCHECKED_CAST")
+            val manifest = slurper.parse(manifestFile) as Map<String, Any?>
+            val id = manifest["id"]?.toString().orEmpty()
+            if (!backendIdRegex.matches(id)) {
+                throw GradleException("Invalid backend id '$id' in ${manifestFile.absolutePath}")
+            }
+            if (id != bundleDir.name) {
+                throw GradleException("Backend id '$id' does not match directory '${bundleDir.name}'")
+            }
+            val status = manifest["status"]?.toString().orEmpty()
+            if (status !in allowedStatuses) {
+                throw GradleException("Refusing non-VERIFIED backend '$id' (status=$status) in backends/")
+            }
+            val entry = manifest["entry"]?.toString().orEmpty()
+            val profiles = (manifest["profiles"] as? List<*>)?.filterIsInstance<Map<*, *>>()
+                ?: throw GradleException("Backend '$id' has no profiles")
+            if (profiles.isEmpty()) {
+                throw GradleException("Backend '$id' has no profiles")
+            }
+
+            val nativeDir = bundleDir.resolve("files/native")
+            val entries = linkedSetOf<String>()
+            fun addEntry(name: String, owner: String) {
+                if (name.isBlank()) return
+                if (entryRegex.matches(name)) {
+                    entries += name
+                } else if (name.endsWith(".sh")) {
+                    val script = bundleDir.resolve("files").resolve(name)
+                    if (!script.isFile) {
+                        throw GradleException("Missing script entry '$name' for $owner at ${script.absolutePath}")
+                    }
+                } else {
+                    throw GradleException("Invalid entry '$name' for $owner")
+                }
+            }
+            addEntry(entry, "backend '$id'")
+            for (profile in profiles) {
+                val profileEntry = profile["entry"]?.toString().orEmpty()
+                if (profileEntry.isNotEmpty()) addEntry(profileEntry, "profile '${profile["id"]}' of backend '$id'")
+                val profileId = profile["id"]?.toString().orEmpty()
+                if (!Regex("^[a-z0-9_]+$").matches(profileId)) {
+                    throw GradleException("Invalid profile id '$profileId' for backend '$id'")
+                }
+            }
+            (manifest["nativeFiles"] as? List<*>)?.forEach { raw ->
+                val name = raw?.toString().orEmpty()
+                if (!entryRegex.matches(name)) {
+                    throw GradleException("Invalid nativeFiles entry '$name' for backend '$id'")
+                }
+                entries += name
+            }
+
+            val stagedAssets = assetsOut.resolve("backends/$id")
+            manifestFile.copyTo(stagedAssets.resolve("backend.json"), overwrite = true)
+            val filesDir = bundleDir.resolve("files")
+            if (filesDir.isDirectory) {
+                filesDir.copyRecursively(stagedAssets.resolve("files"), overwrite = true)
+                stagedAssets.resolve("files/native").deleteRecursively()
+            }
+            bundleDir.resolve("LICENSE").takeIf { it.isFile }?.copyTo(stagedAssets.resolve("LICENSE"), overwrite = true)
+            bundleDir.resolve("NOTICE").takeIf { it.isFile }?.copyTo(stagedAssets.resolve("NOTICE"), overwrite = true)
+
+            for (name in entries) {
+                val src = nativeDir.resolve(name)
+                if (!src.isFile) {
+                    throw GradleException("Missing native entry '$name' for backend '$id' at ${src.absolutePath}")
+                }
+                val header = src.inputStream().use { it.readNBytes(20) }
+                if (header.size < 20 ||
+                    header[0] != 0x7f.toByte() || header[1] != 'E'.code.toByte() ||
+                    header[2] != 'L'.code.toByte() || header[3] != 'F'.code.toByte() ||
+                    header[18] != 0xb7.toByte() || header[19] != 0x00.toByte()
+                ) {
+                    throw GradleException("Entry '$name' for backend '$id' is not an aarch64 ELF")
+                }
+                src.copyTo(jniOut.resolve("arm64-v8a/$name"), overwrite = true)
+            }
+
+            index += mapOf(
+                "id" to id,
+                "displayName" to manifest["displayName"],
+                "status" to status,
+                "entry" to entry,
+                "profiles" to profiles.map {
+                    mapOf(
+                        "id" to it["id"],
+                        "context" to it["context"],
+                        "loadPolicy" to it["loadPolicy"],
+                        "timeoutMs" to it["timeoutMs"]
+                    )
+                }
+            )
+        }
+
+        assetsOut.resolve("backends").mkdirs()
+        assetsOut.resolve("backends/backend_index.json").writeText(
+            JsonOutput.prettyPrint(JsonOutput.toJson(mapOf("schema" to 1, "backends" to index))) + "\n"
+        )
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn(prepareSharkBackends)
 }
 tasks.configureEach {
-    if (name.startsWith("mergeLite") && name.endsWith("JniLibFolders")) {
-        dependsOn(prepareLiteJniLibs)
+    if (name.startsWith("merge") &&
+        (name.endsWith("Assets") || name.endsWith("JniLibFolders"))
+    ) {
+        dependsOn(prepareSharkBackends)
     }
 }
 
@@ -223,10 +256,8 @@ dependencies {
     implementation("dev.rikka.shizuku:aidl:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("com.github.roro2239:Stellar-API:1.0.3")
-    implementation("org.lsposed.libcxx:libcxx:27.0.12077973")
-    implementation("io.github.vvb2060.ndk:boringssl:20250114")
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.80")
     compileOnly("dev.rikka.hidden:stub:4.4.0")
     implementation("dev.rikka.hidden:compat:4.4.0")
-    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

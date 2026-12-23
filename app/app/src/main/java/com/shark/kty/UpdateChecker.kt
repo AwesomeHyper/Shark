@@ -79,8 +79,7 @@ object UpdateChecker {
         val version = tag.removePrefix("v").removePrefix("V")
         if (version.isBlank()) return null
 
-        var apkFull: UpdateAsset? = null
-        var apkLite: UpdateAsset? = null
+        var apkAsset: UpdateAsset? = null
         val shaAssets = mutableListOf<UpdateAsset>()
         val assets = json.optJSONArray("assets") ?: json.optJSONArray("attach_files")
         if (assets != null) {
@@ -92,10 +91,10 @@ object UpdateChecker {
                 if (url.isBlank()) continue
                 val asset = UpdateAsset(name, url, item.optLong("size", 0L))
                 if (name.endsWith(".apk", ignoreCase = true)) {
-                    if (name.contains("lite", ignoreCase = true)) {
-                        if (apkLite == null) apkLite = asset
-                    } else if (apkFull == null) {
-                        apkFull = asset
+                    /* Single Shark product line: prefer the canonical asset and
+                     * never keep a second Full/Lite selection path. */
+                    if (apkAsset == null || !name.contains("lite", ignoreCase = true)) {
+                        apkAsset = asset
                     }
                 }
                 if (name.endsWith(".sha256", ignoreCase = true) ||
@@ -105,12 +104,12 @@ object UpdateChecker {
                 }
             }
         }
-        val apkAsset = (if (BuildConfig.LITE) apkLite else apkFull) ?: return null
-        val singleApk = listOfNotNull(apkFull, apkLite).size == 1
+        val selectedApk = apkAsset ?: return null
+        val singleApk = true
         val releaseBody = json.optString("body")
-        val expectedSha = shaForAsset(apkAsset, shaAssets, singleApk)
-            ?: extractSha256ForAsset(releaseBody, apkAsset.name)
-            ?: if (singleApk) extractUniqueSha256(releaseBody) else null
+        val expectedSha = shaForAsset(selectedApk, shaAssets, singleApk)
+            ?: extractSha256ForAsset(releaseBody, selectedApk.name)
+            ?: extractUniqueSha256(releaseBody)
         val pageUrl = json.optString("html_url").ifBlank {
             if (gitee) "https://gitee.com/puci1/Shark/releases"
             else "https://github.com/Yunnijian/Shark-Releases/releases/tag/$tag"
@@ -119,7 +118,7 @@ object UpdateChecker {
             version = version,
             changelog = releaseBody,
             pageUrl = pageUrl,
-            apk = apkAsset,
+            apk = selectedApk,
             sha256 = expectedSha,
             source = source,
         )
