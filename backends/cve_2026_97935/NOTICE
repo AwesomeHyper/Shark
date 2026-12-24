@@ -1,0 +1,30 @@
+CVE-2026-97935 PD2618 exploit research
+Copyright (c) 2026 CVE-2026-97935 research contributors
+License: GPL-2.0-only
+
+Vulnerability reference:
+  CVE-2026-97935 is a use-after-free in the Linux kernel tracing named
+  histogram trigger path.  The bug was introduced by commit
+  a4072fe85ba3 ("tracing: Add a clock attribute for hist triggers") and
+  fixed upstream by commit 6ede78d0563a2a3ae3e46f9c07cedb5d79645429
+  (Linux 7.3-rc3).  No upstream exploit code is bundled; the chain in this
+  repository is original work.
+
+Endgame reference:
+  The tracefs kprobe read/gate-cleanup and FinaSU late-load endgame are
+  adapted from the same organization's CVE-2026-143466 repository
+  (GPL-2.0-only), which in turn credits CVE-2026-143204 (GPL-2.0-only).
+
+Trace-format reference:
+  The kmem raw-trace record parser follows the trace format and reference
+  implementation in the author's CVE-2026-99490 repository
+  (pd2505/src/trace.rs, MPL-2.0, Copyright (c) 2026 Aoki-Shinshi).  The
+  Rust reference source is not bundled; the C implementation here is part
+  of this GPL-2.0-only repository.  See THIRD-PARTY-NOTICES.md and
+  LICENSES/MPL-2.0.txt.
+
+Target build metadata under device/gdf8d34/ (kernel config, 124051-entry
+symbol table, BTF blob) is extracted from build
+6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k and is public kernel
+metadata.  No kernel source, firmware image or proprietary binary is
+bundled.

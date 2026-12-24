@@ -1,0 +1,34 @@
+CVE-2026-98260 Android/arm64 ports and runners
+Copyright (C) 2026 Yunnijian
+License: GPL-2.0-only
+
+This repository contains the standalone source for the CVE-2026-98260
+POSIX CPU timer UAF ports used by the Shark project.  The Rust wrappers,
+per-kernel C plants, headers, build scripts, ports and analysis tools are
+distributed under GPL-2.0-only; the full license text is in LICENSE.
+
+Upstream references and adaptations
+-----------------------------------
+
+1. AzirX1337/CVE-2026-98260-OnePlus16-PYB110-Jailbreak
+   Source: https://github.com/AzirX1337/CVE-2026-98260-OnePlus16-PYB110-Jailbreak
+   License: MIT
+   Copyright (c) 2026 the 98260-oneplus16-root contributors
+   Used: background and flow reference for the 98260 branch.
+   License text: third_party/cve-2026-98260-LICENSES/AzirX1337-MIT.txt
+
+2. YuKongA/CVE-2026-98260
+   Source: https://github.com/YuKongA/CVE-2026-98260
+   License: MIT (license added upstream on 2026-11-12)
+   Copyright (c) 2026 YuKongA and woshigenm
+   Used: timer UAF trigger and reclaim flow adapted in plant_core.inc and
+         the per-kernel K*_plant.c runners.
+   License text: third_party/cve-2026-98260-LICENSES/YuKongA-MIT.txt
+
+The MIT license texts in third_party/cve-2026-98260-LICENSES/ continue to
+apply to the code adapted from the upstream projects above.  The GPL-2.0-only
+license covers the Shark port changes, wrappers, build scripts and tools in
+this repository.
+
+No prebuilt runner binaries are tracked in this repository; build outputs go
+to out/ (ignored).

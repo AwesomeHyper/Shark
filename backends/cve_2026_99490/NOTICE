@@ -1,0 +1,18 @@
+CVE-2026-99490 clean-room harness
+Copyright (c) 2026 Aoki-Shinshi
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+Additions for the OnePlus PYB110 / 6.18.21 port in this repository (the
+trace-only chain, `src/fake.rs`, `src/profile_pyb110.rs`, `docs/CHAIN.md`,
+the README files and the recorded evidence under `evidence/`) are
+distributed under the same MPL-2.0 terms as the upstream harness.
+
+Additions for the vivo PD2505 / 6.12.58 port (`pd2505/`,
+`docs/pd2505/CHAIN.md`, `pd2505/work/ksyms_raw.txt` and the related README
+sections) are distributed under the same MPL-2.0 terms as well.
+
+Third-party material referenced by this repository remains under its own
+license; see THIRD-PARTY-NOTICES.md and LICENSES/.

@@ -1,0 +1,18 @@
+CVE-2026-143204 Android/arm64 port
+Copyright (C) 2026 Yunnijian
+License: GPL-2.0-only
+
+Research reference:
+  Use-After-Rebirth (CVE-2026-143204, CVE-2026-143466)
+  by Hyunwoo Kim (@v4bel), https://github.com/V4bel/UAR
+  The upstream repository carries no license file; no upstream source code
+  is bundled in this repository.  Constants, structure layouts and the
+  vulnerability mechanics follow the public report and kernel sources.
+
+Kernel fix reference:
+  Linux commit 8cc3aef0cb198049805ecc061a2cc7b79b0ae43e
+  "tcp: Do not allow buggy transitions between ehash and lhash2."
+
+Device artifacts under device/gdf8d34/ are extracted from the target
+build 6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k (kernel config,
+symbol table, BTF blob) and are public kernel metadata.

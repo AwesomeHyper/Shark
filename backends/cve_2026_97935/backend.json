@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "cve_2026_97935",
+  "displayName": "CVE-2026-97935",
+  "status": "VERIFIED",
+  "entry": "scripts/run.sh",
+  "adapter": "com.shark.kty.backend.adapter.Cve202697935Adapter",
+  "profiles": [
+    {
+      "id": "k6_12_58_gdf8d34_shell",
+      "context": "shell",
+      "match": {
+        "kernelRelease": "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k",
+        "manufacturer": [
+          "vivo",
+          "iqoo"
+        ]
+      },
+      "args": [
+        "${dataDir}/files/profiles/pd2618_gdf8d34.profile"
+      ],
+      "env": {},
+      "managerPolicy": {
+        "required": true,
+        "supported": [
+          "ksu",
+          "ksu.fina",
+          "ksu.next",
+          "ksu.baka",
+          "ksu.sukisu",
+          "ksu.yuki",
+          "ksu.sukisu_nova"
+        ],
+        "default": "ksu.fina"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true,
+        "timeoutMs": 20000
+      },
+      "timeoutMs": 300000,
+      "entry": "scripts/run.sh",
+      "notes": "C harness entry (no Python on device); late-load only."
+    }
+  ],
+  "license": "GPL-2.0-only",
+  "source": "CVE-2026-97935 work copy @ f648b144aeff2c335e3cbf90e075899f5bb90fad",
+  "nativeFiles": [
+    "libshark_backend_cve_2026_97935.so"
+  ]
+}

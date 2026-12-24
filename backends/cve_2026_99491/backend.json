@@ -1,0 +1,163 @@
+{
+  "schema": 1,
+  "id": "cve_2026_99491",
+  "displayName": "CVE-2026-99491",
+  "status": "VERIFIED",
+  "entry": "libshark_backend_cve_2026_99491.so",
+  "adapter": "com.shark.kty.backend.adapter.Cve202699491Adapter",
+  "profiles": [
+    {
+      "id": "k6_18_21_g7fcbff_real_cred",
+      "context": "shell",
+      "match": {
+        "kernelRelease": "6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k"
+      },
+      "args": [
+        "--mode=real_cred",
+        "--profile",
+        "${dataDir}/files/profiles/pyb110-61821-cve99491-profile.json"
+      ],
+      "env": {},
+      "managerPolicy": {
+        "required": true,
+        "supported": [
+          "ksu",
+          "ksu.fina",
+          "ksu.next",
+          "ksu.baka",
+          "ksu.sukisu",
+          "ksu.yuki",
+          "ksu.sukisu_nova"
+        ],
+        "default": "ksu"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true,
+        "timeoutMs": 20000
+      },
+      "timeoutMs": 120000,
+      "entry": "libshark_backend_cve_2026_99491.so",
+      "notes": "Measured real_cred chain; ksud late-load, no prebound symbols."
+    },
+    {
+      "id": "k6_18_21_g5489049_real_cred",
+      "context": "shell",
+      "match": {
+        "kernelRelease": "6.18.21-android17-5-g5489049a8442-ab16881216-4k"
+      },
+      "args": [
+        "--mode=real_cred",
+        "--profile",
+        "${dataDir}/files/profiles/pyb110-g5489049-cve99491-profile.json"
+      ],
+      "env": {},
+      "managerPolicy": {
+        "required": true,
+        "supported": [
+          "ksu",
+          "ksu.fina",
+          "ksu.next",
+          "ksu.baka",
+          "ksu.sukisu",
+          "ksu.yuki",
+          "ksu.sukisu_nova"
+        ],
+        "default": "ksu"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true,
+        "timeoutMs": 20000
+      },
+      "timeoutMs": 120000,
+      "entry": "libshark_backend_cve_2026_99491.so",
+      "notes": "Measured real_cred chain; ksud late-load, no prebound symbols."
+    },
+    {
+      "id": "k6_12_69_gb1d12d48_real_cred",
+      "context": "shell",
+      "match": {
+        "kernelRelease": "6.12.69-android16-6-gb1d12d482d76-ab16966461-4k"
+      },
+      "args": [
+        "--mode=real_cred",
+        "--profile",
+        "${dataDir}/files/profiles/pms110-gb1d12d48-cve99491-profile.json"
+      ],
+      "env": {},
+      "managerPolicy": {
+        "required": true,
+        "supported": [
+          "ksu",
+          "ksu.fina",
+          "ksu.next",
+          "ksu.baka",
+          "ksu.sukisu",
+          "ksu.yuki",
+          "ksu.sukisu_nova"
+        ],
+        "default": "ksu"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true,
+        "timeoutMs": 20000
+      },
+      "timeoutMs": 120000,
+      "entry": "libshark_backend_cve_2026_99491.so",
+      "notes": "Inherited from the shipped Shark payload; desktop profile is marked derived (verified=0)."
+    },
+    {
+      "id": "k6_12_58_gdf8d34_w61258",
+      "context": "shell",
+      "match": {
+        "kernelRelease": "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k",
+        "manufacturer": [
+          "vivo",
+          "iqoo"
+        ]
+      },
+      "args": [
+        "run"
+      ],
+      "env": {
+        "PYB110_KSYMS_RAW": "${dataDir}/files/ksyms/gdf8d34.txt"
+      },
+      "managerPolicy": {
+        "required": true,
+        "supported": [
+          "ksu",
+          "ksu.fina",
+          "ksu.next",
+          "ksu.baka",
+          "ksu.sukisu",
+          "ksu.yuki",
+          "ksu.sukisu_nova"
+        ],
+        "default": "ksu"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true,
+        "timeoutMs": 20000
+      },
+      "timeoutMs": 180000,
+      "entry": "libshark_backend_cve_2026_99491_w61258.so",
+      "notes": "vivo PD2505 gate; 143204-style live kallsyms + manager ksud late-load."
+    }
+  ],
+  "license": "GPL-2.0-only",
+  "source": "CVE-2026-99491 work copy @ 154f9e70680906c20a8f5925ca79725eca92ec7b",
+  "nativeFiles": [
+    "libshark_backend_cve_2026_99491_w61258.so"
+  ]
+}

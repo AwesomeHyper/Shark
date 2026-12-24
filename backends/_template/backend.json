@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "custom_example",
+  "displayName": "Custom Example Backend",
+  "status": "CANDIDATE",
+  "entry": "libshark_backend_custom_example.so",
+  "adapter": "com.shark.kty.backend.adapter.ManifestBackendAdapter",
+  "profiles": [
+    {
+      "id": "example_profile",
+      "context": "shell",
+      "match": {
+        "kernelRelease": "6.12.58-example"
+      },
+      "args": ["run"],
+      "env": {},
+      "managerPolicy": {
+        "required": true,
+        "supported": ["ksu", "ksu.fina"],
+        "default": "ksu"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true
+      },
+      "timeoutMs": 180000
+    }
+  ],
+  "license": "GPL-2.0-only",
+  "source": "replace with CVE REPO work-copy commit"
+}

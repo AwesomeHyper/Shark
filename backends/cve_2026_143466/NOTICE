@@ -1,0 +1,30 @@
+CVE-2026-143466 Android/arm64 port
+Copyright (c) 2026 CVE-2026-143466 research contributors
+License: GPL-2.0-only
+
+Research reference:
+  Use-After-Rebirth (CVE-2026-143204, CVE-2026-143466)
+  by Hyunwoo Kim (@v4bel), https://github.com/V4bel/UAR
+  The upstream repository carries no license file; no upstream source code
+  is bundled in this repository.  Constants, structure layouts and the
+  vulnerability mechanics follow the public report and kernel sources.
+
+Endgame / profile reference:
+  The tracefs kprobe read/gate-cleanup and FinaSU late-load endgame, and
+  the flat-JSON runtime profile loader (src/profile.c/h), are adapted from
+  the same organization's CVE-2026-143204 repository (GPL-2.0-only).  The
+  perf REGS_INTR, blocked-pt_regs fake sk_buff and second-RCU reclaim chain
+  are original to this repository.
+
+Kernel fix reference:
+  Linux commit 31c5ea8a3296e1486ac34bccea452bfe8c0bb1f9
+  "ipv6: Remove IPV6_ADDRFORM."
+
+Target build metadata under device/gdf8d34/ (kernel config, 124051-entry
+symbol table, BTF blob) is extracted from build
+6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k.  The metadata under
+device/pyb110-g5489049/ and device/g805aa6adea19/ is extracted from the
+6.18.21-android17-5-g5489049a8442-ab16881216-4k and
+6.18.21-android17-5-g805aa6adea19-abogki576585092-4k kernel images.  All of
+it is public kernel metadata; no kernel source, firmware image or
+proprietary binary is bundled.

@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "cve_2026_143466",
+  "displayName": "CVE-2026-143466",
+  "status": "VERIFIED",
+  "entry": "scripts/run.sh",
+  "adapter": "com.shark.kty.backend.adapter.Cve2026143466Adapter",
+  "profiles": [
+    {
+      "id": "k6_12_58_gdf8d34_shell",
+      "context": "shell",
+      "match": {
+        "kernelRelease": "6.12.58-android16-6-gdf8d34cadbf7-abogki584560711-4k",
+        "manufacturer": [
+          "vivo",
+          "iqoo"
+        ]
+      },
+      "args": [
+        "--profile",
+        "${dataDir}/files/profiles/pd2618-gdf8d34-cve143466-profile.json",
+        "480",
+        "4060"
+      ],
+      "env": {},
+      "managerPolicy": {
+        "required": true,
+        "supported": [
+          "ksu",
+          "ksu.fina",
+          "ksu.next",
+          "ksu.baka",
+          "ksu.sukisu",
+          "ksu.yuki",
+          "ksu.sukisu_nova"
+        ],
+        "default": "ksu.fina"
+      },
+      "loadPolicy": "ksu_late_load",
+      "verify": {
+        "type": "managerLive",
+        "manager": "ksu",
+        "requireUid0": true,
+        "timeoutMs": 20000
+      },
+      "timeoutMs": 300000,
+      "entry": "scripts/run.sh",
+      "notes": "vivo PD2618 verified shell chain; late-load only."
+    }
+  ],
+  "license": "GPL-2.0-only",
+  "source": "CVE-2026-143466 work copy @ 1c6ea5c30ebd17abb070932a25a71d872fb1f711",
+  "nativeFiles": [
+    "libshark_backend_cve_2026_143466.so"
+  ]
+}
